@@ -3410,6 +3410,93 @@ def test_uci_incremental_position():
     check("and the position is the legal prefix", after_bad == snapshot(fresh))
 
 
+def test_match_clock():
+    section("match.py clock instrument (--tc)")
+    import match
+    import uci
+
+    check("--tc parses seconds to milliseconds",
+          match.parse_tc("10+0.1") == (10000, 100)
+          and match.parse_tc("3") == (3000, 0))
+    for bad in ("abc", "0+1", "5+-1"):
+        try:
+            match.parse_tc(bad)
+            ok = False
+        except ValueError:
+            ok = True
+        check("--tc %s is refused" % bad, ok)
+
+    check("a movetime go string is not a clock",
+          match.Clocks.from_go("go movetime 200") is None)
+    c = match.Clocks.from_go(match.CLOCK_PREFIX + "1000 50")
+    check("a seat that finishes in time gets its increment",
+          c.spend(1, 0.4) and c.left[1] == 650 and c.left[0] == 1000)
+    check("a seat that runs out has flagged", not c.spend(2, 1.0))
+
+    # The go line must be read by uci.py as THIS seat's clock, or the engine
+    # budgets from nothing and the instrument measures the wrong engine.
+    engine = uci.Engine()
+    c = match.Clocks(9000, 70)
+    c.left[engine.board.turn] = 2500
+    seen = {}
+    real = uci.search
+    def spy(board, limits, *args, **kwargs):
+        seen["clock"], seen["inc"] = limits.clock, limits.inc
+        return real(board, uci.Limits(depth=1), *args, **kwargs)
+    uci.search = spy
+    try:
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            engine.cmd_go(c.go().split()[1:])
+    finally:
+        uci.search = real
+    check("uci.py reads the seat's own time and increment from it",
+          seen.get("clock") == 2500 and seen.get("inc") == 70, repr(seen))
+
+    # Whole games through both loops, with a stub engine that is slow on one
+    # side only: the slow side must flag on its first move, and the result,
+    # the flag label and the FFA scoring rule must all follow from WHO it was.
+    class Stub:
+        def __init__(self, slow):
+            self.slow = slow
+        def bestmove(self, start_fen4, moves, go):
+            assert go.startswith("go rtime"), go
+            if self.slow:
+                time.sleep(0.05)
+            b = Board.from_fen4(start_fen4, mode_now[0])
+            for t in moves:
+                game.play_token(b, t)
+            return move_str(fast.gen_legal(b)[0])
+    real_get = match.get_engine
+    mode_now = [MODE_TEAMS]
+    outcomes = {}
+    try:
+        for mode, play in ((MODE_TEAMS, match.play_game),
+                           (MODE_FFA, match.play_game_ffa)):
+            mode_now[0] = mode
+            for slow in ("A", "B"):
+                match.get_engine = (lambda side, *a, slow=slow, **k:
+                                    Stub(side[0] == slow))
+                job = (0, 0, 0, "classic", mode, 4, "stub-a", "stub-b",
+                       match.CLOCK_PREFIX + "20 0", 1, False, None, None,
+                       16, (), ())
+                r = play(job)
+                outcomes[(mode, slow)] = (r.get("flag"), r.get("score"),
+                                          r.get("reason", "").split()[:2])
+    finally:
+        match.get_engine = real_get
+    check("Teams: a slow A flags and loses",
+          outcomes[(MODE_TEAMS, "A")][:2] == ("A", 0.0), repr(outcomes))
+    check("Teams: a slow B flags and A wins",
+          outcomes[(MODE_TEAMS, "B")][:2] == ("B", 1.0), repr(outcomes))
+    check("FFA: a slow A flags and scores 0",
+          outcomes[(MODE_FFA, "A")][:2] == ("A", 0.0), repr(outcomes))
+    check("FFA: a slow B seat flags and the game is not scored",
+          outcomes[(MODE_FFA, "B")][:2] == ("B", None), repr(outcomes))
+    check("every flag is reported as a time forfeit",
+          all(o[2] == ["time", "forfeit"] for o in outcomes.values()))
+
+
 def test_match_ffa():
     section("match.py FFA pairing and scoring")
     import match
@@ -4635,6 +4722,7 @@ def main():
     run(test_uci_incremental_position)
     run(test_pgn4_ffa_elimination)
     run(test_match_ffa)
+    run(test_match_clock)
     run(test_ffa_data)
     run(test_pgn4)
     run(test_js_replay)

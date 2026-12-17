@@ -193,10 +193,10 @@ clock, so they stay off. Both fixed-time nulls have now been run.
 the clock cut off. Teams now starts depths up to 90% and plays the best move
 of a cut-off depth; FFA starts them up to 60%. Measured at movetime only:
 under a real clock the engine also spends more of the game's time early, and
-that is not measured yet.
+that is not measured yet. `match.py --tc BASE+INC` now runs games on a real
+clock per seat, so it can be.
 
-Not yet built: multithreading, full bitboards, quiescence in FFA, and a clock
-instrument in `match.py`. An opening book landed for both modes; the FFA one is committed at
+Not yet built: multithreading, full bitboards, and quiescence in FFA. An opening book landed for both modes; the FFA one is committed at
 `books/`.
 
 ## License and credit

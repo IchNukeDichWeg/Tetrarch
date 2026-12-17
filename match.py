@@ -3,6 +3,7 @@
 
     python3 match.py 250 --log run.jsonl --nodes 20000
     python3 match.py 250 --log run.jsonl --engine-b random --workers 0
+    python3 match.py 250 --log run.jsonl --tc 10+0.1 --workers $(($(nproc)/2))
 
 The positional argument is the number of **opening positions**, not games.
 Total games = positions x 4, because a paired game here is a full seat
@@ -305,6 +306,65 @@ def make_opening(setup, mode, plies, seed):
     return b
 
 
+# --- the clock instrument --------------------------------------------------
+
+#: `--tc` travels to the workers inside the go string, so the job tuple and
+#: every log written before it existed keep their shape. A go string that
+#: starts with this is a clock, anything else is sent as it is.
+CLOCK_PREFIX = "clock "
+
+
+class Clocks:
+    """One clock per seat, as chess.com runs four-player games.
+
+    Each move is charged the WALL time of the whole `position` + `go` round
+    trip as match.py sees it, then the increment is added. That includes the
+    engine's position replay and the pipe, which a real server charges too.
+    A seat whose clock reaches zero has flagged; the game loop decides what a
+    flag costs. Not modelled: chess.com's lag compensation, and any delay
+    rather than increment.
+    """
+
+    def __init__(self, base_ms, inc_ms):
+        self.left = [float(base_ms)] * 4
+        self.inc = int(inc_ms)
+
+    @classmethod
+    def from_go(cls, go_string):
+        if not go_string.startswith(CLOCK_PREFIX):
+            return None
+        base, inc = go_string[len(CLOCK_PREFIX):].split()
+        return cls(int(base), int(inc))
+
+    def go(self):
+        """rtime/btime/ytime/gtime and the four incs (PROTOCOL.md)."""
+        return "go " + " ".join(
+            ["%stime %d" % (c.lower(), max(1, int(t)))
+             for c, t in zip(SEAT_NAMES, self.left)]
+            + ["%sinc %d" % (c.lower(), self.inc) for c in SEAT_NAMES])
+
+    def spend(self, seat, seconds):
+        """Charge a move. False if the seat flagged on it."""
+        self.left[seat] -= seconds * 1000.0
+        if self.left[seat] <= 0:
+            return False
+        self.left[seat] += self.inc
+        return True
+
+
+def parse_tc(text):
+    """`BASE+INC` in seconds, e.g. `10+0.1`, to (base_ms, inc_ms)."""
+    base, _, inc = text.partition("+")
+    try:
+        base_ms = int(round(float(base) * 1000))
+        inc_ms = int(round(float(inc or 0) * 1000))
+    except OverflowError:                   # inf and 1e400 are not clocks
+        raise ValueError(text)
+    if base_ms < 1 or inc_ms < 0:
+        raise ValueError(text)
+    return base_ms, inc_ms
+
+
 # --- one game ---------------------------------------------------------------
 
 def ffa_seats(rotation):
@@ -361,6 +421,8 @@ def play_game_ffa(job):
     moves, played = [], []
     score = None
     reason = ""
+    clocks = Clocks.from_go(go_string)
+    flag = None
 
     for _ply in range(MAX_PLIES):
         ended = game.resolve(board)
@@ -385,12 +447,28 @@ def play_game_ffa(job):
         if engine is RANDOM_ENGINE:
             chosen = rng.choice(legal)
         else:
+            started = time.perf_counter()
             try:
-                token = engine.bestmove(start_fen4, moves, go_string)
+                token = engine.bestmove(start_fen4, moves,
+                                        clocks.go() if clocks else go_string)
             except Exception as exc:                           # noqa: BLE001
                 token, exc_text = None, "engine failure: %r" % (exc,)
             else:
                 exc_text = None
+            if clocks and exc_text is None and \
+                    not clocks.spend(board.turn, time.perf_counter() - started):
+                # A flag is a timeout, which chess.com turns into a dead king
+                # walking (RULES.md 9.2) -- not implemented, so the game ends
+                # here. Scored like any other fault: A's flag costs A the
+                # game, a B seat's flag is not scored. Both are counted in the
+                # summary, so a config that flags cannot hide.
+                # Known lean: A's flags count and B's are dropped, so a
+                # time-hungry A is charged for flags a time-hungry B is not.
+                # Read the forfeit line beside the Elo.
+                flag = "A" if board.turn == a_seat else "B"
+                reason = "time forfeit %s" % SEAT_NAMES[board.turn]
+                score = 0.0 if flag == "A" else None
+                break
             match = [m for m in legal if move_str(m) == token]
             if not match:
                 fault = exc_text or ("illegal move %s by %s"
@@ -415,10 +493,14 @@ def play_game_ffa(job):
     record = {"index": index, "opening": opening_seed, "rotation": rotation,
               "mode": "ffa", "score": score, "reason": reason,
               "plies": len(moves), "a_seat": a_seat,
-              "a_place": order.index(a_seat) + 1,
+              # A flagged is scored as losing all three contests, so it is
+              # placed last too, whatever the board's standing said.
+              "a_place": 4 if flag == "A" else order.index(a_seat) + 1,
               "points": [int(p) for p in board.points],
               "alive": [bool(a) for a in board.alive],
               "moves": " ".join(moves)}
+    if flag:
+        record["flag"] = flag
     if want_pgn4:
         names = [cmd_a if s == a_seat else cmd_b for s in range(4)]
         record["pgn4"] = pgn4.write(
@@ -488,6 +570,8 @@ def play_game(job):
     played = []
     result = None
     reason = ""
+    clocks = Clocks.from_go(go_string)
+    flag = None
 
     for ply in range(MAX_PLIES):
         legal = gen.gen_legal(board)
@@ -509,11 +593,20 @@ def play_game(job):
         if engine is RANDOM_ENGINE:
             chosen = rng.choice(legal)
         else:
+            started = time.perf_counter()
             try:
-                token = engine.bestmove(start_fen4, moves, go_string)
+                token = engine.bestmove(start_fen4, moves,
+                                        clocks.go() if clocks else go_string)
             except Exception as exc:                           # noqa: BLE001
                 result = 0.0 if (board.turn & 1) == a_team else 1.0
                 reason = "engine failure: %r" % (exc,)
+                break
+            if clocks and \
+                    not clocks.spend(board.turn, time.perf_counter() - started):
+                # One seat's flag loses for its team, as on chess.com.
+                flag = "A" if (board.turn & 1) == a_team else "B"
+                result = 0.0 if flag == "A" else 1.0
+                reason = "time forfeit %s" % SEAT_NAMES[board.turn]
                 break
             match = [m for m in legal if move_str(m) == token]
             if not match:
@@ -530,6 +623,8 @@ def play_game(job):
     record = {"index": index, "opening": opening_seed, "rotation": rotation,
               "score": result, "reason": reason, "plies": len(moves),
               "a_team": a_team, "moves": " ".join(moves)}
+    if flag:
+        record["flag"] = flag
     if want_pgn4:
         record["pgn4"] = pgn4.write(rotate(base, rotation), played, {
             "Event": "Tetrarch match",
@@ -628,6 +723,12 @@ def summarise(by_opening, games, elapsed):
                                  for k, v in sorted(reasons.items(),
                                                     key=lambda kv: -kv[1])))
         lines.append("Decisive %.2f%%" % (100.0 * decisive / len(games)))
+        flags = [g.get("flag") for g in games if g.get("flag")]
+        if flags:
+            # Per side, because the reason histogram above cannot say whose.
+            # In FFA a B flag is unscored, so it is only visible here.
+            lines.append("Time forfeits A %d, B %d"
+                         % (flags.count("A"), flags.count("B")))
 
     if ffa:
         # The score is a placement share, so where A actually finished is the
@@ -735,6 +836,11 @@ def main():
                          "printed, not stored, and an overnight run scrolls "
                          "away")
     ap.add_argument("--movetime", type=int, metavar="MS")
+    ap.add_argument("--tc", metavar="BASE+INC",
+                    help="a real clock per seat, in seconds, e.g. 10+0.1. "
+                         "Each move is charged its wall time and a seat that "
+                         "runs out loses on time. Timed like --movetime: "
+                         "run it at nproc / 2 workers")
     ap.add_argument("--depth", type=int)
     ap.add_argument("--setup", default=DEFAULT_SETUP, choices=SETUPS)
     ap.add_argument("--mode", default="teams", choices=("teams", "ffa"),
@@ -822,15 +928,25 @@ def main():
     # limit" -- an overnight run silently searching to depth 48 per move.
     instruments = [(name, value) for name, value in
                    (("nodes", args.nodes), ("movetime", args.movetime),
-                    ("depth", args.depth)) if value is not None]
+                    ("depth", args.depth), ("tc", args.tc))
+                   if value is not None]
     if len(instruments) != 1:
-        ap.error("choose exactly one instrument: --nodes, --movetime or "
-                 "--depth. Mixing them inside one campaign invalidates it.")
+        ap.error("choose exactly one instrument: --nodes, --movetime, "
+                 "--depth or --tc. Mixing them inside one campaign "
+                 "invalidates it.")
     (instrument, value), = instruments
-    if value < 1:
+    if instrument == "tc":
+        try:
+            base_ms, inc_ms = parse_tc(value)
+        except ValueError:
+            ap.error("--tc %s: expected BASE+INC in seconds, e.g. 10+0.1, "
+                     "with a base above 0" % value)
+        args.go_string = "%s%d %d" % (CLOCK_PREFIX, base_ms, inc_ms)
+    elif value < 1:
         ap.error("--%s %d: 0 is not 'unlimited'. Every instrument needs a "
                  "value of at least 1." % (instrument, value))
-    args.go_string = "go %s %d" % (instrument, value)
+    if instrument != "tc":
+        args.go_string = "go %s %d" % (instrument, value)
 
     for path in (args.log, args.pgn4):
         if path:
