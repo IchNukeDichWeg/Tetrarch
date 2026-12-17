@@ -47,12 +47,14 @@ harness is certified at −0.31 ± 6.58 after an orientation fix; the fixed-time
 harness at −3.56 ± 9.91 in Teams and −3.62 ± 7.61 in FFA
 ([`docs/AB.md`](docs/AB.md), Harness validity).
 
-**v9 against v8**, fixed time, 10,000 games each: **Teams +300.58 ± 9.39**
-(movetime 200) and **FFA +168.75 ± 5.47** (movetime 100). Rows below that list
+**v10 against v9**, fixed time, 10,000 games each: **Teams +67.65 ± 6.40**
+(movetime 200) and **FFA +56.33 ± 5.36** (movetime 100). Rows below that list
 two instruments give fixed nodes / fixed time.
 
 | release | feature | Elo | instrument |
 |---|---|---|---|
+| [v10](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v10) | Teams: depth start at 90% + PartialDepth | **+67.65 ± 6.40** | fixed time |
+| [v10](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v10) | FFA: depth start at 60% | **+56.33 ± 5.36** | fixed time |
 | [v9](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v9) | reverse futility pruning | **+133.95 ± 7.00** / **+155.54 ± 11.10** | both |
 | [v9](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v9) | FFA late move pruning | **+121.23 ± 5.36** / **+104.33 ± 7.58** | both |
 | [v9](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v9) | FFA late move reductions | **+46.67 ± 4.99** / **+14.28 ± 7.83** | both |
@@ -186,9 +188,15 @@ plies, under one round, so the root seat never saw its own next move; LMP and
 LMR take it to five. FFA killers confirmed at fixed nodes and were NULL on the
 clock, so they stay off. Both fixed-time nulls have now been run.
 
-Not yet built: multithreading, full bitboards, and quiescence in FFA. The FFA
-clock still uses about a third of movetime, so every FFA number above is on
-that clock. An opening book landed for both modes; the FFA one is committed at
+**v10: the engine uses its time.** v9 only started a new depth while less than
+45% (Teams) or 6% (FFA) of the move's time was spent, and discarded a depth
+the clock cut off. Teams now starts depths up to 90% and plays the best move
+of a cut-off depth; FFA starts them up to 60%. Measured at movetime only:
+under a real clock the engine also spends more of the game's time early, and
+that is not measured yet.
+
+Not yet built: multithreading, full bitboards, quiescence in FFA, and a clock
+instrument in `match.py`. An opening book landed for both modes; the FFA one is committed at
 `books/`.
 
 ## License and credit

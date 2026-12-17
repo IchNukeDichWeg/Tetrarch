@@ -209,7 +209,7 @@ def load_bundle(path):
     return out
 #: Integer release number. Incremented once per CONFIRMED Elo gain, never
 #: for a dormant toggle or a tooling change. See docs/RELEASING.md.
-VERSION = "9"
+VERSION = "10"
 AUTHOR = "IchNukeDichWeg"
 
 
@@ -355,14 +355,16 @@ class Engine:
         # an exact score instead of a bound, which costs several times the
         # nodes -- see search_multi. 1 is the path every A/B was measured on.
         print("option name MultiPV type spin default 1 min 1 max 64")
-        # Time use under a clock budget, each PENDING its own fixed-time A/B
-        # (docs/AB.md). The fractions are percent of the move's budget that
-        # may already be spent when another depth starts.
+        # Time use, confirmed at fixed time in v10 (docs/AB.md "Time use").
+        # The fractions are percent of the move's budget that may already be
+        # spent when another depth starts. PartialDepth is Teams only; in FFA
+        # it measured NULL and is FFAPartialDepth, default off.
         print("option name TimeFraction type spin default %d min 1 max 100"
               % round(search_mod.NEXT_DEPTH_FRACTION * 100))
         print("option name FFATimeFraction type spin default %d min 1 max 100"
               % round(search_mod.FFA_NEXT_DEPTH_FRACTION * 100))
-        print("option name PartialDepth type check default false")
+        print("option name PartialDepth type check default true")
+        print("option name FFAPartialDepth type check default false")
         print("uciok")
 
     def cmd_isready(self, _args):
@@ -444,6 +446,8 @@ class Engine:
             search_mod.FFA_NEXT_DEPTH_FRACTION = max(1, min(int(value), 100)) / 100.0
         elif name == "partialdepth":
             search_mod.PARTIAL_DEPTH = value.strip().lower() in ("true", "1", "on", "yes")
+        elif name == "ffapartialdepth":
+            search_mod.FFA_PARTIAL_DEPTH = value.strip().lower() in ("true", "1", "on", "yes")
         elif name == "multipv":
             self.multipv = max(1, min(int(value), 64))
         elif name == "mobility":

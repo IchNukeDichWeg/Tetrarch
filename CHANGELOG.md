@@ -8,6 +8,67 @@ See [`docs/RELEASING.md`](docs/RELEASING.md) for the rules and
 Distribution shown is the nine-bucket seat rotation (score sums 0, 0.5, 1 … 4),
 never a pentanomial -- one opening here is four games, not two.
 
+## v10 -- the engine uses its time
+
+**v10 -- Teams +67.65 and FFA +56.33 over v9, at fixed time.** v9 left part of
+each move's time unused: a new depth only started while less than 45% (Teams)
+or 6% (FFA) of the budget was spent, and a depth the clock cut off was thrown
+away. Now Teams starts depths up to 90% and plays the best move of a cut-off
+depth, and FFA starts them up to 60%.
+
+```
+Elo   | Teams +67.65 +/- 6.40 (95%)   FFA +56.33 +/- 5.36 (95%)
+SPRT  | none -- fixed-budget confirms, not sequential tests
+Conf  | FIXED TIME, hash 16, workers 48 (nproc / 2) on a 2x EPYC 7443
+      | Teams: classic, movetime 200, net-v5 both sides
+      | FFA:   book of 20,000 positions over all five setups, movetime 100,
+      |        net-ffa1 both sides
+Games | Teams 10,000 (2,500 x 4)   score 5,961.50 (59.6%)
+      | FFA   10,000 (2,500 x 4)   score 5,803.67 (58.0%)
+Dist  | Teams 45, 9, 300, 27, 998, 32, 804, 23, 262
+      | FFA   3, 19, 53, 106, 202, 258, 401, 409, 404, 294, 195, 108, 48 (thirteen)
+Null  | Teams -3.56 +/- 9.91, FFA -3.62 +/- 7.61, the v9 fixed-time nulls on
+      | the same harness
+Base  | v9, same nets and bundle on both sides
+Bench | 93,846,865 nodes perft, 146,019 search (unchanged)
+Pins  | unchanged
+```
+
+FFA placed first in 3,619 of 10,000 games, against 2,500 if level.
+
+### What changed
+
+Three setoptions, each screened at 4,000 games at seed 1; the best per mode
+was confirmed at 10,000 games at seed 2. PartialDepth was then split into a
+Teams option and `FFAPartialDepth`.
+
+| toggle | screen | default |
+|---|---|---|
+| TimeFraction 65 (was 45) | +13.64 +/- 9.84 | |
+| TimeFraction 90 | +20.26 +/- 9.82 | **90** |
+| PartialDepth, Teams, both at 90 | +46.93 +/- 10.10 | **on** |
+| FFATimeFraction 15 (was 6) | +25.99 +/- 8.61 | |
+| FFATimeFraction 30 | +53.40 +/- 8.31 | |
+| FFATimeFraction 60 | +64.22 +/- 8.39 | **60** |
+| FFAPartialDepth, both at 60 | -1.62 +/- 7.92 | off, NULL |
+
+- **PartialDepth** searches the last completed depth's best move first at the
+  root, so every root move that finished before the cut-off is that move or
+  beat it one ply deeper. In Teams it gained +46.93 on top of fraction 90,
+  against +20.26 for fraction 90 over 45, in separate matches. In FFA it was
+  NULL and stays off.
+- At movetime 200 on an M5 Pro, a Teams move now takes 203 ms (was 147) and an
+  FFA move 139 ms (was 29).
+
+### Known limits
+
+- These are movetime results. Under a real clock the engine now also spends
+  more of the game's time early. That is not measured: `match.py` has no
+  clock instrument yet.
+- FFA was not shown to level off at 60, the highest value screened.
+- Teams was measured on classic only.
+- Every FFA toggle measured before v10 ran on the old 6% clock.
+
 ## v9 -- the search prunes
 
 **v9 -- Teams +300 and FFA +169 over v8, at fixed time.** Four pruning toggles

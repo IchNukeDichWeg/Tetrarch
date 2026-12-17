@@ -85,6 +85,65 @@ through the same aliased pairing and has not been re-run.
 
 ## Results
 
+### Time use -- TimeFraction 90 + PartialDepth (Teams) and FFATimeFraction 60 CONFIRMED, default on
+
+v9 left part of each move's time unused. A new depth only started while less than
+45% (Teams) or 6% (FFA) of the move's budget was spent, and a depth the clock
+cut off was thrown away. At movetime 200, v9 spent 147 ms a move in Teams and
+29 ms in FFA (M5 Pro). With the v10 defaults it spends 203 ms and 139 ms.
+
+Three setoptions, built default off and screened one at a time. In v10
+PartialDepth became Teams only, and FFA got its own `FFAPartialDepth`:
+
+- `TimeFraction` / `FFATimeFraction`: the fraction, in percent.
+- `PartialDepth`: the root searches the last completed depth's best move
+  first (a root hint in the C core), so when the clock cuts a depth off, every
+  root move that finished is either that move or beat it one ply deeper. The
+  best finished move is played instead of the previous depth's. Off, the root
+  ordering and every node count are unchanged.
+
+Instrument, the v9 confirm's: FIXED TIME, hash 16, `--workers 48` (nproc / 2)
+on a 2x EPYC 7443 (Zen 3, AVX2, Ubuntu 26.04), `nets/bundle.txt` both sides.
+Teams classic at movetime 200, FFA on the 20,000-position book at movetime 100.
+Screens 4,000 games at seed 1; each mode's best was then confirmed against the
+v9 defaults over 10,000 games at seed 2, so the confirm is not a replay of the
+screen that picked it. `scripts/time-campaign.sh`, 17.12.2026, 3 h 33 min.
+
+| | Elo | games | Dist |
+|---|---|---|---|
+| Teams TimeFraction 65 vs 45 | +13.64 +/- 9.84 | 4,000 | 29, 3, 217, 14, 431, 16, 221, 4, 65 |
+| Teams TimeFraction 90 vs 45 | +20.26 +/- 9.82 | 4,000 | 40, 3, 178, 11, 431, 17, 261, 6, 53 |
+| Teams PartialDepth, both at 90 | +46.93 +/- 10.10 | 4,000 | 17, 2, 178, 13, 383, 15, 299, 5, 88 |
+| **Teams 90 + PartialDepth vs v9** | **+67.65 +/- 6.40** | 10,000 | 45, 9, 300, 27, 998, 32, 804, 23, 262 |
+| FFA FFATimeFraction 15 vs 6 | +25.99 +/- 8.61 | 4,000 | 4, 17, 28, 61, 120, 112, 165, 148, 145, 92, 67, 31, 10 |
+| FFA FFATimeFraction 30 vs 6 | +53.40 +/- 8.31 | 4,000 | 1, 4, 17, 33, 101, 116, 172, 164, 135, 117, 77, 43, 20 |
+| FFA FFATimeFraction 60 vs 6 | +64.22 +/- 8.39 | 4,000 | 0, 9, 16, 40, 64, 102, 169, 156, 166, 132, 83, 44, 19 |
+| FFA PartialDepth, both at 60 | -1.62 +/- 7.92 | 4,000 | 4, 13, 45, 79, 122, 150, 184, 145, 135, 62, 47, 12, 2 |
+| **FFA 60 vs v9** | **+56.33 +/- 5.36** | 10,000 | 3, 19, 53, 106, 202, 258, 401, 409, 404, 294, 195, 108, 48 |
+
+FFA placings, 1st/2nd/3rd/4th: 3619/2219/2108/2054 in the confirm; 994/996/
+1001/1009 for PartialDepth, against 1,000 each if level.
+
+**Teams: CONFIRMED, default on.** A higher fraction starts more depths that the
+clock then cuts off, and PartialDepth plays the best move from those depths
+instead of discarding them. **FFA fraction 60: CONFIRMED, default on.**
+**FFA PartialDepth: NULL, default off**, as `FFAPartialDepth`. A likely reason,
+not measured: one FFA ply costs ~17x the last, so a cut-off FFA depth has
+rarely finished more than the hinted move.
+
+Each screen's winner was picked as the best of several, so its number is biased
+upward. Quote the confirms. The nulls are the v9 fixed-time nulls on the same harness (Teams
+-3.56 +/- 9.91, FFA -3.62 +/- 7.61). FFA was not shown to level off at 60, the
+highest fraction screened: 30 to 60 (+53.40 to +64.22) is inside the margins,
+while first places rose 1,254, 1,419, 1,482. 80 and 100 are worth a screen. Every FFA toggle measured
+before this ran on the old 6% clock (see the FFA killers entry) and may be
+worth something different now.
+
+**Known limit: these are MOVETIME results.** Under a real clock the budget is
+`clock / 25 + 0.75 inc`, and spending more of it per move also spends more of
+the game's time early. That needs a clock instrument in `match.py` and has not
+been measured. Teams was measured on classic only, as v9 was.
+
 ### NNUE forward pass column-blocked on x86, plus VNNI -- two SHIPPED, bit-exact
 
 Two commits in `nnue_eval_for`, x86 only; NEON and `-DNN_SCALAR` keep the row
@@ -321,9 +380,9 @@ third of it (+46.67 -> +14.28): with LMP already on, the reductions buy less.
 **FFAKillers: CONFIRMED at fixed nodes, NULL at fixed time, default off.**
 Reordering saves nodes, and the clock does not see the saving.
 
-These ran on the FFA clock as it stands, which uses about a third of movetime
-(FFA_NEXT_DEPTH_FRACTION). Fixing that changes what every FFA toggle is worth;
-re-measure after.
+These ran on the FFA clock as it stood, which used a small part of movetime
+(FFA_NEXT_DEPTH_FRACTION 0.06). v10 raised it to 0.60 ("Time use" above), which
+changes what every FFA toggle is worth; re-measure.
 
 ### Bit-exact speedups, 26 Sep -- three shipped, one CLOSED PRE-A/B
 
