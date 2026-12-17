@@ -362,6 +362,7 @@ class Engine:
               % round(search_mod.NEXT_DEPTH_FRACTION * 100))
         print("option name FFATimeFraction type spin default %d min 1 max 100"
               % round(search_mod.FFA_NEXT_DEPTH_FRACTION * 100))
+        print("option name PartialDepth type check default false")
         print("uciok")
 
     def cmd_isready(self, _args):
@@ -441,6 +442,8 @@ class Engine:
             search_mod.NEXT_DEPTH_FRACTION = max(1, min(int(value), 100)) / 100.0
         elif name == "ffatimefraction":
             search_mod.FFA_NEXT_DEPTH_FRACTION = max(1, min(int(value), 100)) / 100.0
+        elif name == "partialdepth":
+            search_mod.PARTIAL_DEPTH = value.strip().lower() in ("true", "1", "on", "yes")
         elif name == "multipv":
             self.multipv = max(1, min(int(value), 64))
         elif name == "mobility":

@@ -49,6 +49,13 @@ INF = 32000
 #: fixed-time A/B can screen other values without a rebuild. PENDING A/B.
 NEXT_DEPTH_FRACTION = 0.45
 FFA_NEXT_DEPTH_FRACTION = 0.06
+#: `setoption PartialDepth`, default off, PENDING A/B. When a depth is cut off
+#: by the clock, play its best move instead of throwing the depth away. Only
+#: sound because the root then searches the last completed best move first
+#: (core root hint): any move that finished either is that move or beat it
+#: one ply deeper. With it off the root ordering and every node count are
+#: exactly as before.
+PARTIAL_DEPTH = False
 
 
 def _next_depth_fraction(board):
@@ -158,13 +165,22 @@ def search(board, limits, info=None, repetitions=()):
             remaining_nodes = max(1, int(out.nodes / out.elapsed
                                          * (left_ms / 1000.0)))
 
-        r = root.search(depth, remaining_nodes)
+        hint = out.best if PARTIAL_DEPTH and out.depth else 0
+        r = root.search(depth, remaining_nodes, hint)
         out.nodes += r.nodes
         out.elapsed = time.perf_counter() - started
 
         if r.aborted:
             # The node budget ran out mid-depth; that depth's score is
-            # meaningless, so keep the last completed one.
+            # meaningless, so keep the last completed one. Its best move is
+            # not, once the hint was searched first and finished: then every
+            # finished root move is the hint or beat it at this depth. Only
+            # on a time budget -- `go nodes` keeps its exact old meaning.
+            # Score, depth and the last info line stay the completed depth's:
+            # the move played can be one that beat that score one ply deeper.
+            if hint and budget is not None and not limits.nodes \
+                    and r.completed >= 1 and r.best:
+                out.best = r.best
             break
 
         out.best = r.best or out.best or gen.gen_legal(board)[0]

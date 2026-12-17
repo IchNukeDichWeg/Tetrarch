@@ -94,7 +94,7 @@ class TtResult(ctypes.Structure):
         ("best", ctypes.c_uint32),
         ("depth", ctypes.c_int32),
         ("aborted", ctypes.c_int32),
-        ("pad", ctypes.c_int32),
+        ("completed", ctypes.c_int32),   # root moves finished before an abort
     ]
 
 
@@ -310,6 +310,7 @@ def load(path=None):
         lib.tt_get_lmp.restype = ctypes.c_int
         lib.tt_set_lmp_params.argtypes = [ctypes.c_int, ctypes.c_int]
         lib.tt_set_qs_evasions.argtypes = [ctypes.c_int]
+        lib.tt_set_root_hint.argtypes = [ctypes.c_uint32]
         for name in ("null_move", "rfp", "ffa_killers", "ffa_lmr", "ffa_lmp"):
             getattr(lib, "tt_set_" + name).argtypes = [ctypes.c_int]
             getattr(lib, "tt_get_" + name).restype = ctypes.c_int
@@ -823,8 +824,11 @@ class Root:
         buf = (ctypes.c_uint32 * MAX_MOVES)()
         return self.lib.tt_gen_legal(self._ref, buf) > 0
 
-    def search(self, depth, node_limit=0):
+    def search(self, depth, node_limit=0, hint=0):
+        """`hint` is the root move to search first; 0 keeps the old
+        ordering. Set on every call, so no search inherits another's."""
         self.lib.tt_set_rep_history(self.reps, self.n_reps)
+        self.lib.tt_set_root_hint(hint)
         out = TtResult()
         self.lib.tt_search(self._ref, depth, node_limit, ctypes.byref(out))
         return out

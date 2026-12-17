@@ -3246,6 +3246,15 @@ int tt_get_see_order(void) { return use_see_order; }
 void tt_set_see_prune(int on) { use_see_prune = on ? 1 : 0; }
 int tt_get_see_prune(void) { return use_see_prune; }
 
+/* The move the root searches first, or 0 to order the root as before. The
+ * Python root sets it before every depth (0 unless PartialDepth is on), so
+ * nothing else that calls tt_search can inherit a stale one. Searching the
+ * last completed depth's best move first is what makes an aborted depth's
+ * best move usable: every root move that finished either is that move or
+ * beat it at the deeper depth. */
+static uint32_t root_hint;
+void tt_set_root_hint(uint32_t m) { root_hint = m; }
+
 #define KILLER_BASE (1 << 14)
 
 static uint32_t killers[MAX_DEPTH][KILLERS_PER_PLY];
@@ -4334,7 +4343,7 @@ typedef struct {
     uint32_t best;
     int32_t depth;
     int32_t aborted;
-    int32_t pad;
+    int32_t completed;   /* root moves fully searched before any abort */
 } TtResult;
 
 int tt_result_size(void) { return (int)sizeof(TtResult); }
@@ -4347,7 +4356,7 @@ static void tt_search_ffa(TtBoard *b, int depth, TtResult *out)
     uint32_t *moves, best_move = 0, ttmove = 0;
     int32_t *scores, best = -INF_SCORE;
     TtUndo u;
-    int n, i, legal = 0, me = b->turn;
+    int n, i, legal = 0, done = 0, me = b->turn;
 
     nn_single_begin(b, me);
     moves = search_buf[0];
@@ -4358,6 +4367,7 @@ static void tt_search_ffa(TtBoard *b, int depth, TtResult *out)
         TtEntry *slot = &tt_table[probe & tt_mask];
         if (slot->key == probe) ttmove = slot->best;
     }
+    if (root_hint) ttmove = root_hint;
     score_moves(b, moves, scores, n, ttmove, 0, 0);
 
     for (i = 0; i < n; i++) {
@@ -4375,6 +4385,7 @@ static void tt_search_ffa(TtBoard *b, int depth, TtResult *out)
         score = paranoid(b, depth - 1, best, INF_SCORE, me, 1);
         tt_unmake(b, moves[i], &u);
         if (search_aborted) break;
+        done++;
         if (score > best) {
             best = score;
             best_move = moves[i];
@@ -4387,6 +4398,7 @@ static void tt_search_ffa(TtBoard *b, int depth, TtResult *out)
     out->best = best_move;
     out->depth = depth;
     out->aborted = search_aborted;
+    out->completed = done;
 }
 
 /* One fixed-depth search. Iterative deepening and time management live in
@@ -4398,7 +4410,7 @@ void tt_search(TtBoard *b, int depth, uint64_t node_limit, TtResult *out)
     TtUndo u;
     Pin pins[8];
     uint64_t evade[4];
-    int n, i, legal = 0, me = b->turn, king0, npins, in_chk;
+    int n, i, legal = 0, done = 0, me = b->turn, king0, npins, in_chk;
 
     search_nodes = 0;
     search_makes = 0;
@@ -4422,7 +4434,8 @@ void tt_search(TtBoard *b, int depth, uint64_t node_limit, TtResult *out)
     scores = order_buf[0];
     n = tt_gen_pseudo(b, moves);
     score_moves(b, moves, scores, n,
-                (tt_table && tt_table[b->key & tt_mask].key == b->key)
+                root_hint ? root_hint
+                : (tt_table && tt_table[b->key & tt_mask].key == b->key)
                 ? tt_table[b->key & tt_mask].best : 0, 0, 0);
     king0 = b->kings[me];
     in_chk = king0 >= 0 && tt_is_attacked(b, king0, me);
@@ -4449,6 +4462,7 @@ void tt_search(TtBoard *b, int depth, uint64_t node_limit, TtResult *out)
         score = -alphabeta(b, depth - 1, -INF_SCORE, -alpha, 1);
         tt_unmake(b, moves[i], &u);
         if (search_aborted) break;
+        done++;
         if (score > best) {
             best = score;
             best_move = moves[i];
@@ -4461,4 +4475,5 @@ void tt_search(TtBoard *b, int depth, uint64_t node_limit, TtResult *out)
     out->best = best_move;
     out->depth = depth;
     out->aborted = search_aborted;
+    out->completed = done;
 }
