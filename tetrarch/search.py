@@ -44,6 +44,9 @@ INF = 32000
 #: overshot movetime 200 by roughly 12x, which showed up as an FFA fixed-time
 #: A/B running at 0.1 games/s instead of 1.3 and getting no faster with fewer
 #: workers.
+#:
+#: Both are `setoption TimeFraction` / `FFATimeFraction` (percent), so a
+#: fixed-time A/B can screen other values without a rebuild. PENDING A/B.
 NEXT_DEPTH_FRACTION = 0.45
 FFA_NEXT_DEPTH_FRACTION = 0.06
 

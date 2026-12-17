@@ -28,6 +28,7 @@ from tetrarch import core
 from tetrarch import movegen as gen
 from tetrarch import game
 from tetrarch.search import Limits, search, search_multi, MATE_SCORE
+from tetrarch import search as search_mod
 
 NAME = "Tetrarch"
 
@@ -354,6 +355,13 @@ class Engine:
         # an exact score instead of a bound, which costs several times the
         # nodes -- see search_multi. 1 is the path every A/B was measured on.
         print("option name MultiPV type spin default 1 min 1 max 64")
+        # Time use under a clock budget, each PENDING its own fixed-time A/B
+        # (docs/AB.md). The fractions are percent of the move's budget that
+        # may already be spent when another depth starts.
+        print("option name TimeFraction type spin default %d min 1 max 100"
+              % round(search_mod.NEXT_DEPTH_FRACTION * 100))
+        print("option name FFATimeFraction type spin default %d min 1 max 100"
+              % round(search_mod.FFA_NEXT_DEPTH_FRACTION * 100))
         print("uciok")
 
     def cmd_isready(self, _args):
@@ -429,6 +437,10 @@ class Engine:
             else:
                 self.rfp_margin = int(value)
             core.set_rfp_params(self.rfp_max_depth, self.rfp_margin)
+        elif name == "timefraction":
+            search_mod.NEXT_DEPTH_FRACTION = max(1, min(int(value), 100)) / 100.0
+        elif name == "ffatimefraction":
+            search_mod.FFA_NEXT_DEPTH_FRACTION = max(1, min(int(value), 100)) / 100.0
         elif name == "multipv":
             self.multipv = max(1, min(int(value), 64))
         elif name == "mobility":
