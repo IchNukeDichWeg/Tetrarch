@@ -186,9 +186,9 @@ def _render_state(board):
     elif board.mode == MODE_TEAMS:
         status = ended["over"]                      # checkmate | stalemate
     else:
-        # The FFA end is neither: the last seat standing wins, and it still
-        # has legal moves. A status the client cannot match would leave it
-        # ticking forever, so this is a value and not a sentence.
+        # The FFA end is neither: the points decide it, and the seat to move
+        # can still have legal moves. A status the client cannot match would
+        # leave it ticking forever, so this is a value and not a sentence.
         status = "over"
     return {
         "fen4": board.to_fen4().replace("\n", ""),

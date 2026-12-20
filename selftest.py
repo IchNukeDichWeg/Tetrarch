@@ -1734,8 +1734,8 @@ def test_ffa_elimination():
           and sum(ffa_mate.alive) == 3 and bool(fast.gen_legal(ffa_mate)),
           "%r, alive %r" % (ended, ffa_mate.alive))
 
-    # Three seats down ends it, and the survivor wins however few points it
-    # holds -- the game ends on eliminations, not on the points race (7).
+    # Three seats down ends it, and the points decide who won (7). The last
+    # seat standing is not the winner by being there.
     b = start_board("classic", MODE_FFA)
     b.alive[BLUE] = b.alive[GREEN] = False
     b.points = [0, 99, 5, 99]
@@ -1746,9 +1746,21 @@ def test_ffa_elimination():
     b.alive[YELLOW] = False
     b.recompute_key()
     b.turn = RED
-    check("survival outranks points in the placement",
-          game.placement(b)[0] == RED,
+    check("points decide the placement, not survival",
+          game.placement(b) == [BLUE, GREEN, YELLOW, RED],
           "placement %r" % [SEAT_NAMES[s] for s in game.placement(b)])
+    ended = game.resolve(b)
+    check("a shared top score names no single winner",
+          ended["seat"] is None and ended["text"]
+          == "%s and %s tie on 99 points" % (SEAT_NAMES[BLUE],
+                                             SEAT_NAMES[GREEN]),
+          "%r" % (ended,))
+    b.points = [0, 99, 5, 98]
+    ended = game.resolve(b)
+    check("an eliminated seat with the most points wins",
+          ended["seat"] == BLUE and not b.alive[BLUE]
+          and ended["text"] == "%s wins on 99 points" % SEAT_NAMES[BLUE],
+          "%r" % (ended,))
 
     # A lone survivor with no move ends the game rather than being eliminated
     # into an empty board. Any FEN4 can hand this position over, and asking
@@ -1764,8 +1776,9 @@ def test_ffa_elimination():
     check("the position really does leave the survivor stuck",
           not fast.gen_legal(b))
     ended = game.resolve(b)
-    check("a lone survivor with no move is the winner, not a crash",
-          ended is not None and ended["seat"] == RED and b.alive[RED],
+    check("a lone survivor with no move ends the game, not a crash",
+          ended is not None and ended["over"] == "last seat standing"
+          and b.alive[RED],
           "%r" % (ended,))
     b.alive = [False] * 4
     b.recompute_key()
@@ -3558,22 +3571,18 @@ def test_match_ffa():
 
     b = start_board("classic", MODE_FFA)
 
-    # Survival first: the game ends when three seats are eliminated (7), so a
-    # survivor on no points still beats three eliminated seats holding plenty.
+    # Points decide it (7). The survivor of three eliminations has no claim
+    # beyond its points, and an eliminated seat can win.
     b.alive = [True, False, False, False]
     b.points = [0, 99, 50, 20]
-    check("the survivor scores 1.0 however few points it holds",
-          match.ffa_score(b, RED) == 1.0)
-    check("the lowest-scoring eliminated seat scores 0",
-          match.ffa_score(b, GREEN) == 0.0)
-
-    # Points rank everyone who is out.
-    b.alive = [True, True, False, False]
-    b.points = [10, 20, 50, 5]
-    check("points rank the eliminated seats below every survivor",
-          match.ffa_score(b, YELLOW) < match.ffa_score(b, RED)
-          < match.ffa_score(b, BLUE),
-          "%r" % [match.ffa_score(b, s) for s in range(4)])
+    check("a survivor on no points scores 0",
+          match.ffa_score(b, RED) == 0.0)
+    check("an eliminated seat with the most points scores 1",
+          match.ffa_score(b, BLUE) == 1.0)
+    was = [match.ffa_score(b, s) for s in range(4)]
+    b.alive = [True] * 4
+    check("who is alive does not move the score",
+          was == [match.ffa_score(b, s) for s in range(4)], "%r" % (was,))
 
     # Ties split rather than breaking on seat index: breaking them by index
     # would put the seat bias the rotation removes straight back in.

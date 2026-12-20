@@ -526,6 +526,15 @@ regardless of how many opponents attack it.
 **[C] Checkmate eliminates that player; the game continues.** "The game ends when
 three players are eliminated." [cc-help]
 
+**[C] The winner is the player with the most points**, not the last one standing. The
+goal is to finish with more points than your opponents [cc-terms], and a player who is
+out keeps the points they scored. Surviving is worth only what it lets you score.
+
+> Tetrarch had this wrong until after v10: `game.ffa_score` and `game.placement` ranked
+> a live seat above every eliminated one. In the v10 FFA match the last seat standing
+> did not have the most points in 1,761 of 6,771 games that were played to the end
+> (26%). Results and training labels from before the fix cannot be pooled with later ones.
+
 **[C] Stalemate eliminates the stalemated player.** "When a player is checkmated **or
 stalemated**, all of their pieces become inactive and are grayed out." [cc-terms]
 

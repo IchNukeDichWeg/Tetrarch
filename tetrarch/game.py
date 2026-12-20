@@ -8,7 +8,8 @@ differently depending on which program is playing it.
 Teams ends at the first stuck seat: checkmating one opponent wins for the whole
 team, and stalemate is a draw (§7). FFA does not end -- the stuck seat is
 eliminated, its pieces stay on the board as obstacles worth nothing (§9.1), and
-the rest play on until one seat is left.
+the rest play on until one seat is left. The FFA winner is then the seat with
+the most POINTS, dead or alive, and not the seat still standing (§7).
 
 Section references (§n) are to docs/RULES.md.
 """
@@ -19,6 +20,21 @@ from . import movegen as gen
 #: A draw pays every seat still in the game +10 (§8.2): threefold repetition,
 #: insufficient material, or fifty moves. Teams draws pay nothing.
 DRAW_POINTS = 10
+
+
+def leader(board):
+    """The seat with the most points, dead or alive, or None on a shared top."""
+    top = max(board.points)
+    return board.points.index(top) if board.points.count(top) == 1 else None
+
+
+def result_text(board):
+    """One line saying who won an FFA game that is over."""
+    top = max(board.points)
+    names = [SEAT_NAMES[s] for s in range(4) if board.points[s] == top]
+    if len(names) == 1:
+        return "%s wins on %d points" % (names[0], top)
+    return "%s tie on %d points" % (" and ".join(names), top)
 
 
 def eliminate_stuck(board):
@@ -46,7 +62,8 @@ def resolve(board):
 
     Mutates `board`: in FFA the eliminations are part of the position. Returns
     None while play continues, else a dict with `over` (a short reason),
-    `seat`, and `text`.
+    `seat`, and `text`. In FFA `seat` is the winner on points, or None when the
+    top score is shared; in Teams it is the stuck seat.
 
     Terminates: each pass either returns, or removes a seat, and the alive mask
     only shrinks.
@@ -57,11 +74,8 @@ def resolve(board):
         # position holding a lone survivor with no moves reaches here from any
         # FEN4, so the old order raised StopIteration on a legal position.
         if board.mode != MODE_TEAMS and sum(board.alive) <= 1:
-            winner = next((s for s in range(4) if board.alive[s]), None)
-            return {"over": "last seat standing", "seat": winner,
-                    "text": "nobody left" if winner is None
-                            else "%s wins on %d points"
-                                 % (SEAT_NAMES[winner], board.points[winner])}
+            return {"over": "last seat standing", "seat": leader(board),
+                    "text": result_text(board)}
 
         if gen.has_legal(board):
             return None
@@ -111,37 +125,34 @@ def award_draw(board):
 def ffa_score(board, seat):
     """One seat's share of its three pairwise contests against the others.
 
-    Survival outranks points: the game ends when three seats are eliminated
-    (§7), so the survivor wins however few points it holds. Ties split rather
-    than being broken on seat index -- two seats out on equal points are
-    genuinely level, and breaking that tie by index would put seat bias back
-    into the one number the rotation exists to remove.
+    Points decide it and survival does not: the goal is to finish with more
+    points than the others (§7). A seat that is out keeps its points and can
+    still win. Until v10 this ranked a live seat above every dead one, which
+    is not the rule; every FFA result and training label from before the change
+    was scored that way and cannot be pooled with later ones (docs/AB.md).
+
+    Ties split rather than being broken on seat index -- two seats on equal
+    points are genuinely level, and breaking that tie by index would put seat
+    bias back into the one number the rotation exists to remove.
 
     Ranges 0..1 with 0.5 the expectation between equal seats, and the four
     seats always sum to 2. That is what lets match.py feed it straight to
     elo(), and what makes it usable as a per-seat training target beside the
     Teams result on the same [0,1] scale.
     """
-    def rank(s):
-        return (not board.alive[s], -board.points[s])
-
-    mine = rank(seat)
+    mine = board.points[seat]
     won = 0.0
     for other in range(4):
-        if other == seat:
-            continue
-        theirs = rank(other)
-        won += 1.0 if mine < theirs else (0.5 if mine == theirs else 0.0)
+        if other != seat:
+            theirs = board.points[other]
+            won += 1.0 if mine > theirs else (0.5 if mine == theirs else 0.0)
     return won / 3.0
 
 
 def placement(board):
-    """Final seat order, best first: survival outranks points.
+    """Final seat order, best first, by points (§7).
 
-    The game ends when three seats are eliminated (§7), so the survivor wins
-    however few points it holds. Points rank everyone else, and among seats
-    eliminated with equal points the earlier seat index breaks the tie -- an
-    arbitrary but stable rule, so a match summary never depends on dict order.
+    Equal points fall back to the seat index -- an arbitrary but stable rule,
+    so a match summary never depends on dict order.
     """
-    return sorted(range(4),
-                  key=lambda s: (not board.alive[s], -board.points[s], s))
+    return sorted(range(4), key=lambda s: (-board.points[s], s))

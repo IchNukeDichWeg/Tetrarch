@@ -546,8 +546,8 @@ function describe(){
     return true;
   }
   if (state.status === "over"){
-    // FFA: three seats eliminated, and the survivor wins however few points
-    // it holds (§7). The points race decides the ranking, not the win.
+    // FFA: the game has ended and the most points wins (§7), so the winner
+    // can be a seat that is already out. The server words the result.
     say('<span class="big">Game over.</span><div class="note">'
         + state.result + "</div>");
     return true;

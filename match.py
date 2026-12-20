@@ -47,8 +47,8 @@ THE ROTATION IN FFA (--mode ffa)
     different games, so cancelling that needs six arrangements where 1v3
     needs the four already there.
 
-    A game scores A's share of its three pairwise contests -- survival first,
-    then points, ties split -- so it lands on thirds, expects 0.5 between
+    A game scores A's share of its three pairwise contests, on points alone
+    with ties split (RULES.md 7), so it lands on thirds, expects 0.5 between
     equal engines, and sums to one of THIRTEEN values over a rotation. Teams
     and FFA runs therefore cannot be pooled: different pairing, different
     scale, different distribution.
@@ -742,9 +742,8 @@ def summarise(by_opening, games, elapsed):
 
     if ffa:
         # The score is a placement share, so where A actually finished is the
-        # thing it compresses. Points are reported beside it because the win
-        # is survival, not the points race (§7) -- an engine can top the
-        # points table and still come third.
+        # thing it compresses. Points are what it is ranked on (§7); the means
+        # beside it say by how much.
         places = [0] * 4
         a_pts, b_pts, counted = 0, 0, 0
         for g in games:
