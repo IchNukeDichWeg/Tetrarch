@@ -4138,6 +4138,84 @@ static int use_ffa_tt = 1;
 void tt_set_ffa_tt(int on) { use_ffa_tt = on ? 1 : 0; }
 int tt_get_ffa_tt(void) { return use_ffa_tt; }
 
+/* FFA is won on points (RULES.md 7), and the search did not know it. Two
+ * toggles, measured apart because they are separate claims.
+ *
+ * FFAPointsGoal: a finished game is scored by where its points put the root
+ * seat. Off, the last seat standing scores as a win and any elimination of the
+ * root as a loss, whatever the points say -- the rule the engine was built on
+ * by mistake. On, a seat also sees the win it can claim when two are left and
+ * it is 21 points clear.
+ *
+ * FFARepPoints: a repetition is scored by that same standing. Off, it returns
+ * the static evaluation, so a seat that is behind on points but has the better
+ * position walks into the draw that loses it the game.
+ *
+ * Together +14.72 +/- 4.24 at 20,000 nodes over 2,000 games; alone +5.91 and
+ * +5.56 at 5,000. Off until the fixed-time match is run (docs/AB.md). */
+static int use_ffa_points_goal = 0;
+static int use_ffa_rep_points = 0;
+
+void tt_set_ffa_points_goal(int on) { use_ffa_points_goal = on ? 1 : 0; }
+int tt_get_ffa_points_goal(void) { return use_ffa_points_goal; }
+void tt_set_ffa_rep_points(int on) { use_ffa_rep_points = on ? 1 : 0; }
+int tt_get_ffa_rep_points(void) { return use_ffa_rep_points; }
+
+/* What a final standing is worth in net-ffa1's centipawns, by half-wins over
+ * the other three seats (0 = behind all of them, 6 = ahead of all of them).
+ * The middle five are read off 38,236 positions of the v10 FFA match: the
+ * evaluation at which a seat went on to finish with that share. A paranoid
+ * score is not centred on zero -- level is about -650 -- which is why these
+ * are not symmetric. The two ends only have to lie outside what the net says.
+ * ponytail: fitted to net-ffa1; refit when the FFA net changes. */
+static const int32_t ffa_rank_cp[7] = {
+    -2500, -1200, -870, -650, -480, 1000, 2500
+};
+
+#define FFA_CLAIM_LEAD (FFA_ELIM_POINTS + 1)
+#define FFA_DRAW_POINTS 10
+
+/* Half-wins of `root` on points, each live seat but `unpaid` first given
+ * `bonus`. */
+static int ffa_half_wins(const TtBoard *b, int root, int bonus, int unpaid)
+{
+    int c, h = 0, p[4];
+    for (c = 0; c < 4; c++)
+        p[c] = b->points[c] + (b->alive[c] && c != unpaid ? bonus : 0);
+    for (c = 0; c < 4; c++)
+        if (c != root) h += p[root] > p[c] ? 2 : (p[root] == p[c] ? 1 : 0);
+    return h;
+}
+
+/* The seat that can claim the win, or -1: game.claimant in C. */
+static int ffa_claimant(const TtBoard *b)
+{
+    int c, lead = -1, other = -1;
+    if (ffa_alive_count(b) != 2) return -1;
+    for (c = 0; c < 4; c++) {
+        if (!b->alive[c]) continue;
+        if (lead < 0) lead = c;
+        else if (b->points[c] > b->points[lead]) { other = lead; lead = c; }
+        else other = c;
+    }
+    if (b->points[lead] - b->points[other] < FFA_CLAIM_LEAD) return -1;
+    return ffa_half_wins(b, lead, 0, -1) == 6 ? lead : -1;
+}
+
+/* Set at the root. A host that does not claim hands the engine a position that
+ * is already claimable; every move would then score as the same win and the
+ * engine would play any of them. */
+static int ffa_root_claimable;
+
+/* The value of a game that has ended, in the root seat's terms. First and last
+ * are mate scores, so the nearer win is preferred and the search can stop. */
+static int32_t ffa_final(int half_wins, int ply)
+{
+    if (half_wins == 6) return MATE_SCORE - ply;
+    if (half_wins == 0) return -(MATE_SCORE - ply);
+    return ffa_rank_cp[half_wins];
+}
+
 /* The transposition key for a paranoid node. The score is in the ROOT seat's
  * terms, so the position alone does not identify it: the same board searched
  * for a different root is a different question with a different answer. Mixing
@@ -4163,8 +4241,12 @@ int tt_get_ffa_tt(void) { return use_ffa_tt; }
  * node count, for no gain over this. */
 static uint64_t paranoid_key(const TtBoard *b, int root)
 {
-    return (b->key ^ P.zob_turn[root] ^ points_hash(b))
-           ^ ((uint64_t)root << 62);
+    uint64_t k = (b->key ^ P.zob_turn[root] ^ points_hash(b))
+                 ^ ((uint64_t)root << 62);
+    /* Under a claimable root no claim is scored, so those entries answer a
+     * different question too. Bit 61 is above any tt_mask as well. */
+    if (use_ffa_points_goal && ffa_root_claimable) k ^= (uint64_t)1 << 61;
+    return k;
 }
 
 static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
@@ -4184,8 +4266,37 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
 
     if (++search_nodes >= search_limit) { search_aborted = 1; return 0; }
 
-    if (!b->alive[root]) return -(MATE_SCORE - ply);
-    if (ffa_alive_count(b) <= 1) return MATE_SCORE - ply;
+    if (use_ffa_points_goal) {
+        if (ffa_alive_count(b) <= 1)
+            return ffa_final(ffa_half_wins(b, root, 0, -1), ply);
+        if (!ffa_root_claimable) {
+            int c = ffa_claimant(b);
+            if (c >= 0) {
+                /* A seat with no move is settled first, as game.resolve does
+                 * before game.finish: one capture can mate and make the claim,
+                 * and then the +20 is the mating seat's. */
+                if (!tt_gen_legal(b, search_buf[ply])) {
+                    FfaUndo eu;
+                    int h, me_out = b->turn;
+                    ffa_eliminate(b, me_out, &eu);
+                    h = ffa_half_wins(b, root, 0, -1);
+                    ffa_restore(b, me_out, &eu);
+                    return ffa_final(h, ply + 1);
+                }
+                /* The claimant resigns and the other live seat is paid. */
+                return ffa_final(ffa_half_wins(b, root, FFA_ELIM_POINTS, c),
+                                 ply);
+            }
+        }
+        /* Out with the others still playing: a loss even when the points are
+         * good, because they go on scoring and this seat cannot.
+         * ponytail: a seat far ahead can still win from here; a real value
+         * needs a net trained on seats that are out. */
+        if (!b->alive[root]) return -(MATE_SCORE - ply);
+    } else {
+        if (!b->alive[root]) return -(MATE_SCORE - ply);
+        if (ffa_alive_count(b) <= 1) return MATE_SCORE - ply;
+    }
 
     /* A repetition ends the game (8.2), so the line stops here rather than
      * being searched on as though the position were fresh.
@@ -4200,8 +4311,16 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
      * evaluation reads point DIFFERENCES only, and a payment every live seat
      * receives moves none of them. It is worth a fraction of a centipawn even
      * with a seat already out. One line to add if an FFA net ever makes the
-     * points inputs sharp enough to notice. */
-    if (use_repetitions && is_repetition(b, ply)) return eval_for(b, root);
+     * points inputs sharp enough to notice.
+     *
+     * FFARepPoints replaces that estimate with the standing itself, where the
+     * +10 does count: it lifts a live seat over one that is out. Never a mate
+     * score, because the game ends on the third occurrence and this is the
+     * second. Only with a net, whose scale the table is in. */
+    if (use_repetitions && is_repetition(b, ply))
+        return use_ffa_rep_points && nn_loaded
+             ? ffa_rank_cp[ffa_half_wins(b, root, FFA_DRAW_POINTS, -1)]
+             : eval_for(b, root);
     rep_keys[rep_root + ply] = b->key;
 
     /* Same bound logic as the Teams search, and for the same reasons -- see
@@ -4359,6 +4478,7 @@ static void tt_search_ffa(TtBoard *b, int depth, TtResult *out)
     int n, i, legal = 0, done = 0, me = b->turn;
 
     nn_single_begin(b, me);
+    ffa_root_claimable = ffa_claimant(b) >= 0;
     moves = search_buf[0];
     scores = order_buf[0];
     n = tt_gen_pseudo(b, moves);

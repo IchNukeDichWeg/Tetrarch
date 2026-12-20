@@ -338,6 +338,10 @@ class Engine:
         print("option name FFAKillers type check default false")
         print("option name FFALMR type check default true")
         print("option name FFALMP type check default true")
+        # FFA is won on points. Together +14.72 +/- 4.24 at 20,000 nodes; off
+        # until the fixed-time match is run (docs/AB.md).
+        print("option name FFAPointsGoal type check default false")
+        print("option name FFARepPoints type check default false")
         # A draw the search is walking into has to score as one. Off is for
         # measuring the difference, not for playing.
         print("option name Repetitions type check default true")
@@ -428,6 +432,12 @@ class Engine:
             core.set_ffa_lmr(value.strip().lower() in ("true", "1", "on", "yes"))
         elif name == "ffalmp":
             core.set_ffa_lmp(value.strip().lower() in ("true", "1", "on", "yes"))
+        elif name == "ffapointsgoal":
+            core.set_ffa_points_goal(
+                value.strip().lower() in ("true", "1", "on", "yes"))
+        elif name == "ffareppoints":
+            core.set_ffa_rep_points(
+                value.strip().lower() in ("true", "1", "on", "yes"))
         elif name in ("nullmovemindepth", "nullmover"):
             if name == "nullmovemindepth":
                 self.null_min_depth = int(value)

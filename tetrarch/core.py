@@ -311,7 +311,8 @@ def load(path=None):
         lib.tt_set_lmp_params.argtypes = [ctypes.c_int, ctypes.c_int]
         lib.tt_set_qs_evasions.argtypes = [ctypes.c_int]
         lib.tt_set_root_hint.argtypes = [ctypes.c_uint32]
-        for name in ("null_move", "rfp", "ffa_killers", "ffa_lmr", "ffa_lmp"):
+        for name in ("null_move", "rfp", "ffa_killers", "ffa_lmr", "ffa_lmp",
+                     "ffa_points_goal", "ffa_rep_points"):
             getattr(lib, "tt_set_" + name).argtypes = [ctypes.c_int]
             getattr(lib, "tt_get_" + name).restype = ctypes.c_int
         lib.tt_set_null_params.argtypes = [ctypes.c_int, ctypes.c_int]
@@ -645,6 +646,28 @@ def set_ffa_lmp(on):
 
 def ffa_lmp_enabled():
     return bool(load().tt_get_ffa_lmp())
+
+
+def set_ffa_points_goal(on):
+    """Score a finished FFA game by its points (RULES.md §7) instead of by who
+    is still standing. Default OFF: +14.72 +/- 4.24 together with FFARepPoints
+    at 20,000 nodes, fixed time still owed (docs/AB.md)."""
+    load().tt_set_ffa_points_goal(1 if on else 0)
+
+
+def ffa_points_goal_enabled():
+    return bool(load().tt_get_ffa_points_goal())
+
+
+def set_ffa_rep_points(on):
+    """Score an FFA repetition by the points standing instead of the static
+    evaluation. Needs a net. Default OFF, measured together with
+    FFAPointsGoal (docs/AB.md)."""
+    load().tt_set_ffa_rep_points(1 if on else 0)
+
+
+def ffa_rep_points_enabled():
+    return bool(load().tt_get_ffa_rep_points())
 
 
 def ffa_capture_table():

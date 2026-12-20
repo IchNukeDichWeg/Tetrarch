@@ -85,6 +85,35 @@ through the same aliased pairing and has not been re-run.
 
 ## Results
 
+### FFAPointsGoal and FFARepPoints -- CONFIRMED together at fixed nodes, fixed time OWED, default off
+
+FFA is won on points, and the search did not know it. `setoption name
+FFAPointsGoal` scores a finished game by where its points put the root seat, and sees
+the win a seat can claim at 21 points ahead with two seats left. `setoption name
+FFARepPoints` scores a repetition by the points standing after the +10 to each live
+seat. Without it a repetition is worth the static evaluation, so a seat that is behind
+on points can shuffle into a draw that loses it the game. It needs a net, because the
+values are read off net-ffa1's scale.
+
+Instrument: fixed nodes on an M5 Pro (18 workers, macOS), the 20,000-position book,
+net-ffa1 on both sides, scored on points, 2,000 games each, 20.12.2026.
+
+| against the default | nodes | seed | Elo | 1st/2nd/3rd/4th | Dist |
+|---|---|---|---|---|---|
+| FFARepPoints | 5,000 | 1 | +5.56 +/- 2.47 | 549/454/496/501 | 0, 0, 0, 0, 1, 27, 405, 59, 8, 0, 0, 0, 0 |
+| FFAPointsGoal | 5,000 | 1 | +5.91 +/- 2.89 | 552/448/496/504 | 0, 0, 0, 0, 2, 41, 375, 70, 11, 1, 0, 0, 0 |
+| both | 5,000 | 1 | +14.89 +/- 3.65 | 610/407/483/500 | 0, 0, 0, 0, 0, 45, 319, 107, 26, 2, 1, 0, 0 |
+| **both** | 20,000 | 2 | **+14.72 +/- 4.24** | 608/419/466/507 | 0, 0, 0, 1, 7, 47, 302, 107, 30, 5, 0, 1, 0 |
+
+**Together: CONFIRMED at fixed nodes.** The last row is on a new seed. They stay off
+until the fixed-time match is run.
+
+All four matches ran before two fixes to FFAPointsGoal that came out of review: a
+capture that both mates and makes the claim paid the +20 to the wrong seat, and the
+table mixed entries from searches with and without claims. Both cases are rare, and the
+first differed in 2 of 221 positions built to provoke it. The fixed build has not been
+measured beyond a 240-game smoke test.
+
 ### FFA results up to v10: wrong winner rule, and from v9 on the wrong openings
 
 Found on 20.12.2026. Three faults, and every FFA number below this entry has at

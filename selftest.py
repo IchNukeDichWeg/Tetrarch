@@ -1926,6 +1926,142 @@ def test_game_endings():
         match.get_engine = real
 
 
+def _points_goal_job(index):
+    """One sparse FFA endgame against the oracle with FFAPointsGoal on: two or
+    three seats left and points close enough that claims and upsets happen."""
+    rng = random.Random(51000 + index)
+    b = _sparse_ffa(rng)
+    out = rng.sample([s for s in range(4) if s != b.turn], rng.choice((1, 2, 2)))
+    for s in out:
+        b.alive[s] = False
+    # A lead just under the claim, so that one capture makes it.
+    b.points = [rng.randrange(0, 20) for _ in range(4)]
+    b.points[b.turn if index % 3 else rng.randrange(4)] += 18
+    b.recompute_key()
+    if not fast.gen_legal(b):
+        return (0, 0, 0, 0)
+    tested = bad = moved = mates = 0
+    with ffa_exact():
+        for depth in (1, 2, 3) if index % 4 == 0 else (1, 2):
+            core.clear_hash()
+            plain = core.search(b, depth).score
+            core.set_ffa_points_goal(True)
+            try:
+                core.clear_hash()
+                got = core.search(b, depth).score
+                want = search.reference_paranoid(b.copy(), b.turn, depth)
+            finally:
+                core.set_ffa_points_goal(False)
+            tested += 1
+            bad += got != want
+            moved += got != plain
+            mates += abs(got) > 29000
+    return (tested, bad, moved, mates)
+
+
+def test_ffa_points_toggles(workers):
+    section("FFAPointsGoal and FFARepPoints (7, 10.2)")
+    if not HAVE_C:
+        check("C core is built", False, "run ./setup.sh")
+        return
+    check("both default off", not core.ffa_points_goal_enabled()
+          and not core.ffa_rep_points_enabled())
+    rows = pool_map(_points_goal_job, list(range(3 * FFA_POSITIONS)),
+                    workers)
+    tested, bad, moved, mates = (sum(r[k] for r in rows) for k in range(4))
+    check("FFAPointsGoal matches the oracle over %d comparisons" % tested,
+          tested > 200 and bad == 0, "%d disagreements" % bad)
+    check("and it changes scores, decided games among them",
+          moved > 20 and mates > 20, "%d moved, %d decided" % (moved, mates))
+
+    # A host that never claims hands over a position that is already won. Each
+    # move must still get its own score, or the engine plays any of them.
+    b = Board(MODE_FFA)
+    for name, seat, kind in (("h1", RED, KING), ("d4", RED, QUEEN),
+                             ("a8", BLUE, KING), ("n7", GREEN, KING),
+                             ("g14", YELLOW, KING)):
+        b.sq[sq_from_name(name)] = make_piece(seat, kind)
+    b.alive = [True, True, False, False]
+    b.points = [60, 5, 5, 5]
+    b.turn = RED
+    b.find_kings()
+    b.recompute_key()
+    core.set_ffa_points_goal(True)
+    core.clear_hash()
+    score = core.search(b, 2).score
+    core.set_ffa_points_goal(False)
+    check("a claimable root is still searched", abs(score) < 29000,
+          "%+d" % score)
+
+    # One capture that mates and makes the claim. Every Red move allows
+    # Qxe2#: Blue goes from 40 to 41 for the pawn and Red is stuck. The +20 is
+    # Blue's for the mate. Scoring the claim first paid it to Red, which lifted
+    # Red from last to second.
+    b = Board(MODE_FFA)
+    for name, seat, kind in (("d1", RED, KING), ("e2", RED, PAWN),
+                             ("e3", YELLOW, PAWN), ("h5", BLUE, QUEEN),
+                             ("f4", BLUE, KNIGHT), ("a8", BLUE, KING),
+                             ("g14", YELLOW, KING), ("n7", GREEN, KING)):
+        b.sq[sq_from_name(name)] = make_piece(seat, kind)
+    b.alive = [True, True, False, False]
+    b.points = [20, 40, 30, 25]
+    b.turn = RED
+    b.find_kings()
+    b.recompute_key()
+    core.set_ffa_points_goal(True)
+    with ffa_exact():
+        core.clear_hash()
+        score = core.search(b, 2).score
+        want = search.reference_paranoid(b.copy(), RED, 2)
+    core.set_ffa_points_goal(False)
+    check("a mate is settled before the claim it makes possible",
+          score == want == -(search.MATE_SCORE - 3),
+          "%+d, oracle %+d" % (score, want))
+
+    # A repetition by the standing: the same cycle, three standings. Red is
+    # the root, every seat is alive, so the +10 moves nobody.
+    from tetrarch import nnue
+    core.load_net(nnue.Net.load(_probe_net()))
+    try:
+        b = start_board("classic", MODE_FFA)
+        keys, out = [], []
+        for step in range(7):
+            legal = fast.gen_legal(b)
+            if step < 4:
+                m = next(x for x in legal
+                         if PC_TYPE[b.sq[mv_from(x)]] == KNIGHT)
+                out.append(m)
+            else:
+                back = out[step - 4]
+                m = next(x for x in legal if mv_from(x) == mv_to(back)
+                         and mv_to(x) == mv_from(back))
+            keys.append(b.key)
+            b.make(m)
+        home = out[3]                   # Green's knight move back repeats
+        back = next(x for x in fast.gen_legal(b) if mv_from(x) == mv_to(home)
+                    and mv_to(x) == mv_from(home))
+        got = []
+        for points in ([0, 0, 0, 9], [9, 9, 9, 0], [5, 5, 5, 5]):
+            b.points = list(points)
+            child = b.copy()
+            child.make(back)
+            assert child.key == keys[0]
+            row = []
+            for on in (False, True):
+                core.set_ffa_rep_points(on)
+                core.clear_hash()
+                row.append(core.search(b, 1, repetitions=keys).score)
+            got.append(row)
+        core.set_ffa_rep_points(False)
+    finally:
+        core.unload_net()
+    # Depth 1 takes the best of Green's moves, so a repetition worth +2500
+    # must be taken and one worth -2500 must not be.
+    check("a leader takes the repetition and a trailer does not",
+          got[0][1] == 2500 and got[1][1] == got[1][0]
+          and got[1][1] > -2500, "%r" % (got,))
+
+
 #: bench.py's per-position node counts with the default net and the default
 #: toggles -- the signature every bit-exact commit quotes (146,019). Pinned
 #: here so a dormant toggle that leaks into the default path fails the gate
@@ -4921,6 +5057,7 @@ def main():
     run(test_ffa_multipv_info)
     run(test_ffa_elimination)
     run(test_game_endings)
+    run(test_ffa_points_toggles, args.workers)
     run(test_ffa_multicheck)
     run(test_net_bundle)
     run(test_net_versions)

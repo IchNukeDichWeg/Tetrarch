@@ -26,6 +26,7 @@ import time
 
 from .board import MODE_TEAMS, ZOB_TURN, move_str
 from . import core
+from . import game
 from . import movegen as gen
 from .eval_hand import evaluate
 
@@ -401,7 +402,21 @@ def reference_score(board, depth, ply=0):
     return best
 
 
-def reference_paranoid(board, root, depth, ply=0):
+#: ffa_rank_cp in src/c/tetrarch.c, where it is explained.
+FFA_RANK_CP = (-2500, -1200, -870, -650, -480, 1000, 2500)
+
+
+def _ffa_final(board, root, ply):
+    """The value of a finished FFA game to `root`, by points."""
+    half_wins = round(game.ffa_score(board, root) * 6)
+    if half_wins == 6:
+        return MATE_SCORE - ply
+    if half_wins == 0:
+        return -(MATE_SCORE - ply)
+    return FFA_RANK_CP[half_wins]
+
+
+def reference_paranoid(board, root, depth, ply=0, claimable=None):
     """The value the C FFA search must return: paranoid minimax, unpruned.
 
     Held in ROOT's terms the whole way down, so it maximises at root's nodes
@@ -409,7 +424,25 @@ def reference_paranoid(board, root, depth, ply=0):
     C side. "No legal moves" is elimination rather than a terminal, and it
     spends no depth -- each one shrinks the alive mask, so it cannot recur
     more than three times (RULES.md 7).
+
+    With FFAPointsGoal on the end of a game is scored through tetrarch.game,
+    the code the match runner uses, so the C terminals are checked against the
+    rule and not against a second copy of themselves.
     """
+    if claimable is None:                       # the root; see the C flag
+        claimable = game.claimant(board) is not None
+    elif core.ffa_points_goal_enabled():
+        if sum(board.alive) <= 1:
+            return _ffa_final(board, root, ply)
+        if not claimable and game.claimant(board) is not None:
+            over = board.copy()
+            # A seat with no move is settled before anybody claims.
+            if game.resolve(over):
+                return _ffa_final(over, root, ply + 1)
+            game.finish(over, [])
+            return _ffa_final(over, root, ply)
+        if not board.alive[root]:
+            return -(MATE_SCORE - ply)
     if not board.alive[root]:
         return -(MATE_SCORE - ply)
     if sum(board.alive) <= 1:
@@ -420,7 +453,7 @@ def reference_paranoid(board, root, depth, ply=0):
     legal = gen.gen_legal(board)
     if not legal:
         undo = board.eliminate(board.turn)
-        score = reference_paranoid(board, root, depth, ply + 1)
+        score = reference_paranoid(board, root, depth, ply + 1, claimable)
         board.uneliminate(undo)
         return score
 
@@ -428,7 +461,8 @@ def reference_paranoid(board, root, depth, ply=0):
     best = -INF if maximising else INF
     for m in legal:
         u = board.make(m)
-        score = reference_paranoid(board, root, depth - 1, ply + 1)
+        score = reference_paranoid(board, root, depth - 1, ply + 1,
+                                   claimable)
         board.unmake(m, u)
         if (score > best) == maximising and score != best:
             best = score
