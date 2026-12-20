@@ -4151,10 +4151,11 @@ int tt_get_ffa_tt(void) { return use_ffa_tt; }
  * the static evaluation, so a seat that is behind on points but has the better
  * position walks into the draw that loses it the game.
  *
- * Together +14.72 +/- 4.24 at 20,000 nodes over 2,000 games; alone +5.91 and
- * +5.56 at 5,000. Off until the fixed-time match is run (docs/AB.md). */
-static int use_ffa_points_goal = 0;
-static int use_ffa_rep_points = 0;
+ * On by default: together +16.54 +/- 7.05 at movetime 100 over 4,000 games and
+ * +14.72 +/- 4.24 at 20,000 nodes over 2,000; alone +5.91 and +5.56 at 5,000
+ * nodes (docs/AB.md). */
+static int use_ffa_points_goal = 1;
+static int use_ffa_rep_points = 1;
 
 void tt_set_ffa_points_goal(int on) { use_ffa_points_goal = on ? 1 : 0; }
 int tt_get_ffa_points_goal(void) { return use_ffa_points_goal; }
@@ -4167,7 +4168,10 @@ int tt_get_ffa_rep_points(void) { return use_ffa_rep_points; }
  * evaluation at which a seat went on to finish with that share. A paranoid
  * score is not centred on zero -- level is about -650 -- which is why these
  * are not symmetric. The two ends only have to lie outside what the net says.
- * ponytail: fitted to net-ffa1; refit when the FFA net changes. */
+ * ponytail: fitted to net-ffa1; refit when the FFA net changes. The hand
+ * evaluation's level is about -8600, so without a net every one of these reads
+ * as good. FFAPointsGoal uses them there too: +5.10 +/- 4.82 over 1,000 games
+ * at 5,000 nodes, so it is left alone. */
 static const int32_t ffa_rank_cp[7] = {
     -2500, -1200, -870, -650, -480, 1000, 2500
 };
@@ -4301,22 +4305,19 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     /* A repetition ends the game (8.2), so the line stops here rather than
      * being searched on as though the position were fresh.
      *
-     * The value is the STANDING, which the evaluation is the only estimate
-     * of -- not zero. A Teams draw is zero because negamax is centred on
+     * The value is the STANDING, not zero. A Teams draw is zero because negamax is centred on
      * level; a paranoid score is one seat against three and sits near -8600
      * at the start, so returning zero here would read as an enormous win and
      * the engine would chase repetitions instead of avoiding them.
      *
-     * The rule's +10 to each surviving seat is deliberately not applied: the
-     * evaluation reads point DIFFERENCES only, and a payment every live seat
-     * receives moves none of them. It is worth a fraction of a centipawn even
-     * with a seat already out. One line to add if an FFA net ever makes the
-     * points inputs sharp enough to notice.
+     * FFARepPoints reads it off the points, after the +10 to each live seat,
+     * which can lift a live seat over one that is out. Never a mate score,
+     * because the game ends on the third occurrence and this is the second.
+     * Only with a net, whose scale the table is in.
      *
-     * FFARepPoints replaces that estimate with the standing itself, where the
-     * +10 does count: it lifts a live seat over one that is out. Never a mate
-     * score, because the game ends on the third occurrence and this is the
-     * second. Only with a net, whose scale the table is in. */
+     * With the toggle off or no net, the static evaluation stands in for it.
+     * The +10 is not applied there: the evaluation reads point DIFFERENCES
+     * only, and a payment every live seat receives moves none of them. */
     if (use_repetitions && is_repetition(b, ply))
         return use_ffa_rep_points && nn_loaded
              ? ffa_rank_cp[ffa_half_wins(b, root, FFA_DRAW_POINTS, -1)]

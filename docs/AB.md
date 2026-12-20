@@ -85,7 +85,7 @@ through the same aliased pairing and has not been re-run.
 
 ## Results
 
-### FFAPointsGoal and FFARepPoints -- CONFIRMED together at fixed nodes, fixed time OWED, default off
+### FFAPointsGoal and FFARepPoints -- CONFIRMED together, default on
 
 FFA is won on points, and the search did not know it. `setoption name
 FFAPointsGoal` scores a finished game by where its points put the root seat, and sees
@@ -105,14 +105,35 @@ net-ffa1 on both sides, scored on points, 2,000 games each, 20.12.2026.
 | both | 5,000 | 1 | +14.89 +/- 3.65 | 610/407/483/500 | 0, 0, 0, 0, 0, 45, 319, 107, 26, 2, 1, 0, 0 |
 | **both** | 20,000 | 2 | **+14.72 +/- 4.24** | 608/419/466/507 | 0, 0, 0, 1, 7, 47, 302, 107, 30, 5, 0, 1, 0 |
 
-**Together: CONFIRMED at fixed nodes.** The last row is on a new seed. They stay off
-until the fixed-time match is run.
+**Together: CONFIRMED at fixed nodes.** The last row is on a new seed.
 
-All four matches ran before two fixes to FFAPointsGoal that came out of review: a
+**Together: CONFIRMED at fixed time**, on a third seed, so both are on by default:
+
+```
+Against       the default (both off), same tree 18cf288, net-ffa1 both sides
+Instrument    movetime 100, hash 16, 9 workers, book-ffa20k, seed 3
+Elo           +16.54 +/- 7.05   (1,000 complete rotations)
+Games         4,000   score 2,095.17 (52.4%)
+Dist          1, 7, 22, 49, 107, 130, 233, 202, 120, 79, 34, 10, 6
+Placed        1,225 / 824 / 963 / 988 (1st/2nd/3rd/4th)
+Points        A 40.9, B 40.8 mean per seat
+Ended         claim 50.17%, last seat standing 30.25%, threefold 17.75%, ply cap 1.82%
+Machine       Apple M5 Pro, 18 cores, macOS, 20.12.2026
+```
+
+Engine A takes more first places and fewer second places, for the same number of points.
+Neither toggle was run alone at fixed time.
+
+The values for second and third place are on net-ffa1's scale, and FFAPointsGoal uses
+them without a net too. With the hand evaluation on both sides, 5,000 nodes, seed 5 and
+1,000 games, the two defaults gave +5.10 +/- 4.82 (Dist 0, 0, 0, 1, 5, 18, 180, 39, 7,
+0, 0, 0, 0), so it stays on there.
+
+The four fixed-node matches ran before two fixes to FFAPointsGoal that came out of review: a
 capture that both mates and makes the claim paid the +20 to the wrong seat, and the
 table mixed entries from searches with and without claims. Both cases are rare, and the
-first differed in 2 of 221 positions built to provoke it. The fixed build has not been
-measured beyond a 240-game smoke test.
+first differed in 2 of 221 positions built to provoke it. The fixed-time match ran on
+the fixed build.
 
 ### FFA results up to v10: wrong winner rule, and from v9 on the wrong openings
 

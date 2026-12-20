@@ -338,10 +338,10 @@ class Engine:
         print("option name FFAKillers type check default false")
         print("option name FFALMR type check default true")
         print("option name FFALMP type check default true")
-        # FFA is won on points. Together +14.72 +/- 4.24 at 20,000 nodes; off
-        # until the fixed-time match is run (docs/AB.md).
-        print("option name FFAPointsGoal type check default false")
-        print("option name FFARepPoints type check default false")
+        # FFA is won on points. Together +16.54 +/- 7.05 at movetime 100
+        # (docs/AB.md).
+        print("option name FFAPointsGoal type check default true")
+        print("option name FFARepPoints type check default true")
         # A draw the search is walking into has to score as one. Off is for
         # measuring the difference, not for playing.
         print("option name Repetitions type check default true")

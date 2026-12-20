@@ -650,8 +650,8 @@ def ffa_lmp_enabled():
 
 def set_ffa_points_goal(on):
     """Score a finished FFA game by its points (RULES.md §7) instead of by who
-    is still standing. Default OFF: +14.72 +/- 4.24 together with FFARepPoints
-    at 20,000 nodes, fixed time still owed (docs/AB.md)."""
+    is still standing. Default ON: +16.54 +/- 7.05 at movetime 100 together
+    with FFARepPoints (docs/AB.md)."""
     load().tt_set_ffa_points_goal(1 if on else 0)
 
 
@@ -661,8 +661,8 @@ def ffa_points_goal_enabled():
 
 def set_ffa_rep_points(on):
     """Score an FFA repetition by the points standing instead of the static
-    evaluation. Needs a net. Default OFF, measured together with
-    FFAPointsGoal (docs/AB.md)."""
+    evaluation. Without a net it does nothing. Default ON, measured together
+    with FFAPointsGoal (docs/AB.md)."""
     load().tt_set_ffa_rep_points(1 if on else 0)
 
 

@@ -1927,8 +1927,9 @@ def test_game_endings():
 
 
 def _points_goal_job(index):
-    """One sparse FFA endgame against the oracle with FFAPointsGoal on: two or
-    three seats left and points close enough that claims and upsets happen."""
+    """One sparse FFA endgame against the oracle with FFAPointsGoal off and on:
+    two or three seats left and points close enough that claims and upsets
+    happen."""
     rng = random.Random(51000 + index)
     b = _sparse_ffa(rng)
     out = rng.sample([s for s in range(4) if s != b.turn], rng.choice((1, 2, 2)))
@@ -1943,16 +1944,18 @@ def _points_goal_job(index):
     tested = bad = moved = mates = 0
     with ffa_exact():
         for depth in (1, 2, 3) if index % 4 == 0 else (1, 2):
-            core.clear_hash()
-            plain = core.search(b, depth).score
-            core.set_ffa_points_goal(True)
+            core.set_ffa_points_goal(False)
             try:
                 core.clear_hash()
-                got = core.search(b, depth).score
-                want = search.reference_paranoid(b.copy(), b.turn, depth)
+                plain = core.search(b, depth).score
+                bad += plain != search.reference_paranoid(b.copy(), b.turn,
+                                                          depth)
             finally:
-                core.set_ffa_points_goal(False)
-            tested += 1
+                core.set_ffa_points_goal(True)
+            core.clear_hash()
+            got = core.search(b, depth).score
+            want = search.reference_paranoid(b.copy(), b.turn, depth)
+            tested += 2
             bad += got != want
             moved += got != plain
             mates += abs(got) > 29000
@@ -1964,13 +1967,13 @@ def test_ffa_points_toggles(workers):
     if not HAVE_C:
         check("C core is built", False, "run ./setup.sh")
         return
-    check("both default off", not core.ffa_points_goal_enabled()
-          and not core.ffa_rep_points_enabled())
+    check("both default on", core.ffa_points_goal_enabled()
+          and core.ffa_rep_points_enabled())
     rows = pool_map(_points_goal_job, list(range(3 * FFA_POSITIONS)),
                     workers)
     tested, bad, moved, mates = (sum(r[k] for r in rows) for k in range(4))
     check("FFAPointsGoal matches the oracle over %d comparisons" % tested,
-          tested > 200 and bad == 0, "%d disagreements" % bad)
+          tested > 400 and bad == 0, "%d disagreements" % bad)
     check("and it changes scores, decided games among them",
           moved > 20 and mates > 20, "%d moved, %d decided" % (moved, mates))
 
@@ -1986,10 +1989,8 @@ def test_ffa_points_toggles(workers):
     b.turn = RED
     b.find_kings()
     b.recompute_key()
-    core.set_ffa_points_goal(True)
     core.clear_hash()
     score = core.search(b, 2).score
-    core.set_ffa_points_goal(False)
     check("a claimable root is still searched", abs(score) < 29000,
           "%+d" % score)
 
@@ -2008,12 +2009,10 @@ def test_ffa_points_toggles(workers):
     b.turn = RED
     b.find_kings()
     b.recompute_key()
-    core.set_ffa_points_goal(True)
     with ffa_exact():
         core.clear_hash()
         score = core.search(b, 2).score
         want = search.reference_paranoid(b.copy(), RED, 2)
-    core.set_ffa_points_goal(False)
     check("a mate is settled before the claim it makes possible",
           score == want == -(search.MATE_SCORE - 3),
           "%+d, oracle %+d" % (score, want))
@@ -2052,7 +2051,6 @@ def test_ffa_points_toggles(workers):
                 core.clear_hash()
                 row.append(core.search(b, 1, repetitions=keys).score)
             got.append(row)
-        core.set_ffa_rep_points(False)
     finally:
         core.unload_net()
     # Depth 1 takes the best of Green's moves, so a repetition worth +2500
@@ -2351,16 +2349,21 @@ def test_ffa_search(workers=1):
     check("FFA start scores worse than Teams (three opponents, not one)",
           ffa < teams, "teams %+d, ffa %+d" % (teams, ffa))
 
-    # One seat left alive is a win for it, and the score says so rather than
-    # running an eval on an empty game.
+    # One seat left alive ends the game, and the points say who won it: last
+    # on points is a loss, ahead on points a win (RULES.md 7).
     b = start_board("classic")
     b.mode = MODE_FFA
     for seat in (BLUE, YELLOW, GREEN):
         b.alive[seat] = False
     b.turn = RED
     b.recompute_key()
-    core.clear_hash()
-    check("last seat alive scores as a win", core.search(b, 3).score > 20000)
+    got = []
+    for points in ([30, 20, 20, 20], [10, 20, 20, 20]):
+        b.points = points
+        core.clear_hash()
+        got.append(core.search(b, 3).score)
+    check("the last seat alive wins or loses by its points",
+          got[0] > 20000 and got[1] < -20000, "%r" % (got,))
 
     # A dead seat is a legal FFA position, and search.py must not reject it.
     b = start_board("classic")
