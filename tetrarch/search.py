@@ -38,11 +38,12 @@ INF = 32000
 #:
 #: CONFIRMED at fixed time (docs/AB.md "Time use", v10). Teams 0.90 with
 #: PartialDepth: +67.65 +/- 6.40 over v9's 0.45, classic, movetime 200,
-#: 10,000 games. FFA 0.60: +56.33 +/- 5.36 over v9's 0.06, book, movetime
-#: 100, 10,000 games. Screens at 4,000 games: Teams 0.65 +13.64, 0.90 +20.26;
-#: FFA 0.15 +25.99, 0.30 +53.40, 0.60 +64.22. FFA was not shown to level off:
-#: 0.30 to 0.60 is inside the margins, but 0.60 was the highest screened. v9 spent 147 ms of a 200 ms Teams move and
-#: 29 ms of a 200 ms FFA move (M-series Mac).
+#: 10,000 games. FFA 0.60: +42.47 +/- 5.11 over v9's 0.06, classic, movetime
+#: 100, 10,000 games (published as +56.33, before FFA was scored on points).
+#: Screens at 4,000 games: Teams 0.65 +13.64, 0.90 +20.26; FFA on points
+#: 0.15 +17.56, 0.30 +41.42, 0.60 +50.56. FFA was not shown to level off: 0.30
+#: to 0.60 is inside the margins, but 0.60 was the highest screened. v9 spent
+#: 147 ms of a 200 ms Teams move and 29 ms of a 200 ms FFA move (M-series Mac).
 #:
 #: These are MOVETIME results. Under a real clock the same values also spend
 #: more of the game's time early; that is not measured.
@@ -57,9 +58,9 @@ FFA_NEXT_DEPTH_FRACTION = 0.60
 #:
 #: Teams: `setoption PartialDepth`, default ON. +46.93 +/- 10.10 over 4,000
 #: games with both sides at TimeFraction 90, and part of the Teams confirm.
-#: FFA: `setoption FFAPartialDepth`, default OFF. NULL, -1.62 +/- 7.92 over
-#: 4,000 games with both sides at FFATimeFraction 60; first places 994 of
-#: 4,000 against 1,000 if level. Off, the FFA root ordering and every node
+#: FFA: `setoption FFAPartialDepth`, default OFF. NULL, -4.23 +/- 7.85 on
+#: points over 4,000 games with both sides at FFATimeFraction 60; first places
+#: 983 of 4,000 against 1,000 if level. Off, the FFA root ordering and every node
 #: count are exactly as before.
 PARTIAL_DEPTH = True
 FFA_PARTIAL_DEPTH = False

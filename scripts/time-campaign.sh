@@ -8,7 +8,9 @@
 #
 # Instrument, the v9 confirm's: FIXED TIME, hash 16, workers nproc / 2,
 # both sides nets/bundle.txt. Teams classic movetime 200; FFA on the
-# 20,000-position book, movetime 100. Screens 1,000 positions (4,000 games),
+# 20,000-position book, movetime 100. (The 17.12.2026 run did not get the book:
+# match.py lost it between processes, and FFA ran on random classic openings.
+# Fixed since.) Screens 1,000 positions (4,000 games),
 # seed 1; confirms 2,500 positions (10,000 games) at seed 2, so the confirm
 # is not a replay of the screen that picked it.
 #

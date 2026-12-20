@@ -85,6 +85,56 @@ through the same aliased pairing and has not been re-run.
 
 ## Results
 
+### FFA results up to v10: wrong winner rule, and from v9 on the wrong openings
+
+Found on 20.12.2026. Three faults, and every FFA number below this entry has at
+least one of them.
+
+**The winner.** FFA is won on points (RULES.md 7). `game.ffa_score` ranked a seat
+that was still alive above every eliminated one. In the v10 confirm the last seat
+standing did not have the most points in 1,761 of the 6,771 games that were played to
+the end.
+
+**The openings.** `match.py --book` set the book in the main process only. Python 3.14
+on Linux starts pool workers with forkserver, so they never saw it and played eight
+random plies of `classic`. Sixty games sampled from each log were replayed from both
+starts. In all eight v9 logs and all five v10 logs, 0 of 60 fit the book and 60 of 60
+fit the random openings. The v8 logs fit the book 60 of 60. So the v9 and v10 FFA
+results are for classic only, and nothing is known about the other four setups.
+
+**The endings.** Nothing ended a threefold repetition or let a seat claim a win with a
+21-point lead (RULES.md 7, 10.2). In the v10 confirm 3,229 of 10,000 games stopped on
+the fifty-move rule or the ply cap. This one cannot be repaired from the logs, because
+the games would have ended earlier.
+
+The same games, scored again on points:
+
+| match | as published | on points | 1st/2nd/3rd/4th on points |
+|---|---|---|---|
+| v8 net-ffa1 vs hand eval, movetime 100 | +106.05 +/- 5.55 | +101.67 +/- 5.58 | 4274/2388/1665/1673 |
+| v9 FFALMP, 20,000 nodes | +121.23 +/- 5.36 | +120.84 +/- 5.28 | 4234/2740/1824/1202 |
+| v9 FFALMR, 20,000 nodes | +46.67 +/- 4.99 | +47.73 +/- 5.03 | 3134/2625/2400/1841 |
+| v9 FFAKillers, 20,000 nodes | +9.16 +/- 4.98 | +10.50 +/- 5.03 | 2698/2467/2429/2406 |
+| v9 FFALMP, movetime 100 | +104.33 +/- 7.58 | +117.00 +/- 7.71 | 1543/1232/853/372 |
+| v9 FFALMR, movetime 100 | +14.28 +/- 7.83 | +13.44 +/- 7.80 | 1060/1019/1012/909 |
+| v9 FFAKillers, movetime 100 | +3.08 +/- 4.91 | +6.95 +/- 4.94 | 2607/2508/2452/2433 |
+| v9 vs v8, movetime 100 | +168.75 +/- 5.47 | +167.98 +/- 5.35 | 4883/2719/1643/755 |
+| v9 null, movetime 100 | -3.62 +/- 7.61 | -2.78 +/- 7.47 | 989/988/1012/1011 |
+| v10 FFATimeFraction 15 vs 6 | +25.99 +/- 8.61 | +17.56 +/- 8.34 | 1157/964/911/968 |
+| v10 FFATimeFraction 30 vs 6 | +53.40 +/- 8.31 | +41.42 +/- 8.06 | 1248/1050/857/845 |
+| v10 FFATimeFraction 60 vs 6 | +64.22 +/- 8.39 | +50.56 +/- 8.14 | 1343/1004/838/815 |
+| v10 FFA PartialDepth | -1.62 +/- 7.92 | -4.23 +/- 7.85 | 983/994/992/1031 |
+| v10 vs v9, movetime 100 | +56.33 +/- 5.36 | **+42.47 +/- 5.11** | 3175/2536/2222/2067 |
+
+No toggle changes its default. FFAKillers at movetime 100 is the one to look at again:
+on points its interval no longer contains zero.
+
+net-ffa1 was trained on labels with the survival rule in them, so the shipped FFA net
+learned the wrong goal. That needs new games and a new net. FFA matches from here on
+use the corrected rules and cannot be pooled with anything in the table. Teams games
+now end on a threefold repetition too. Fewer than 1% of Teams games used to stop on the
+fifty-move rule or the ply cap.
+
 ### Time use -- TimeFraction 90 + PartialDepth (Teams) and FFATimeFraction 60 CONFIRMED, default on
 
 v9 left part of each move's time unused. A new depth only started while less than
@@ -104,7 +154,8 @@ PartialDepth became Teams only, and FFA got its own `FFAPartialDepth`:
 
 Instrument, the v9 confirm's: FIXED TIME, hash 16, `--workers 48` (nproc / 2)
 on a 2x EPYC 7443 (Zen 3, AVX2, Ubuntu 26.04), `nets/bundle.txt` both sides.
-Teams classic at movetime 200, FFA on the 20,000-position book at movetime 100.
+Teams classic at movetime 200, FFA at movetime 100. FFA was meant to run on the
+20,000-position book and ran on random classic openings instead (see the first entry).
 Screens 4,000 games at seed 1; each mode's best was then confirmed against the
 v9 defaults over 10,000 games at seed 2, so the confirm is not a replay of the
 screen that picked it. `scripts/time-campaign.sh`, 17.12.2026, 3 h 33 min.
@@ -344,7 +395,8 @@ oracle) worth 8% of nodes here and 41% on the bench's FFA position with
 net-v5; screen them separately or not at all.
 
 **Fixed-nodes A/B, 5 Nov.** One toggle at a time, each on top of the ones
-already confirmed: FFA book, go nodes 20,000, net-ffa1 both sides, 10,000 games
+already confirmed: FFA (random classic openings, not the book: see the first
+entry), go nodes 20,000, net-ffa1 both sides, 10,000 games
 each, `--workers 0` on a 2x EPYC 7443 (Zen 3, AVX2).
 
 | | Elo | 1st/2nd/3rd/4th (A) |
@@ -1232,7 +1284,7 @@ AVX2, Ubuntu 26.04), 5 Nov.
 | | Elo | games | Dist |
 |---|---|---|---|
 | Teams classic, movetime 200, net-v5 | **+300.58 +/- 9.39** | 10,000 | 0, 0, 13, 3, 276, 17, 865, 33, 1293 |
-| FFA book, movetime 100, net-ffa1 | **+168.75 +/- 5.47** | 10,000 | 0, 0, 2, 10, 35, 86, 215, 306, 442, 478, 457, 304, 165 |
+| FFA, random classic openings (not the book, see the first entry), movetime 100, net-ffa1 | **+168.75 +/- 5.47** | 10,000 | 0, 0, 2, 10, 35, 86, 215, 306, 442, 478, 457, 304, 165 |
 | Teams null, same harness | -3.56 +/- 9.91 | 4,000 | 53, 5, 211, 19, 440, 16, 204, 5, 47 |
 | FFA null, same harness | -3.62 +/- 7.61 | 4,000 | 0, 14, 28, 86, 128, 174, 200, 141, 110, 63, 33, 18, 5 |
 

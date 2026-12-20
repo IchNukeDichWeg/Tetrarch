@@ -16,12 +16,20 @@ or 6% (FFA) of the budget was spent, and a depth the clock cut off was thrown
 away. Now Teams starts depths up to 90% and plays the best move of a cut-off
 depth, and FFA starts them up to 60%.
 
+**Correction, 20.12.2026.** The FFA numbers in this entry were scored by a wrong rule
+and did not use the book. An FFA game is won on points, and the match runner put the
+last seat standing first. Scored on points, the same 10,000 games give
+**+42.47 +/- 5.11**, with 3,175 first places. The workers never received the opening
+book, so all FFA games started from random `classic` openings and say nothing about the
+other four setups. Teams is not affected. Details are in
+[`docs/AB.md`](docs/AB.md), first entry under Results.
+
 ```
 Elo   | Teams +67.65 +/- 6.40 (95%)   FFA +56.33 +/- 5.36 (95%)
 SPRT  | none -- fixed-budget confirms, not sequential tests
 Conf  | FIXED TIME, hash 16, workers 48 (nproc / 2) on a 2x EPYC 7443
       | Teams: classic, movetime 200, net-v5 both sides
-      | FFA:   book of 20,000 positions over all five setups, movetime 100,
+      | FFA:   random classic openings (the book was not used), movetime 100,
       |        net-ffa1 both sides
 Games | Teams 10,000 (2,500 x 4)   score 5,961.50 (59.6%)
       | FFA   10,000 (2,500 x 4)   score 5,803.67 (58.0%)
@@ -66,7 +74,7 @@ Teams option and `FFAPartialDepth`.
   more of the game's time early. That is not measured: `match.py` has no
   clock instrument yet.
 - FFA was not shown to level off at 60, the highest value screened.
-- Teams was measured on classic only.
+- Both modes were measured on classic only.
 - Every FFA toggle measured before v10 ran on the old 6% clock.
 
 ## v9 -- the search prunes
@@ -77,12 +85,20 @@ LMP and LMR in the paranoid FFA search. SEE stopped letting the other side take
 a recapturing king for free. And the core got +70% faster on x86 and +18% on
 Apple, bit-exact.
 
+**Correction, 20.12.2026.** The FFA numbers in this entry were scored by a wrong rule
+and did not use the book. An FFA game is won on points, and the match runner put the
+last seat standing first. Scored on points, the same 10,000 games give
+**+167.98 +/- 5.35**, with 4,883 first places. The workers never received the opening
+book, so all FFA games started from random `classic` openings and say nothing about the
+other four setups. Teams is not affected. Details are in
+[`docs/AB.md`](docs/AB.md), first entry under Results.
+
 ```
 Elo   | Teams +300.58 +/- 9.39 (95%)   FFA +168.75 +/- 5.47 (95%)
 SPRT  | none -- fixed-budget confirms, not sequential tests
 Conf  | FIXED TIME, hash 16, workers 48 (nproc / 2) on a 2x EPYC 7443
       | Teams: classic, movetime 200, net-v5 both sides
-      | FFA:   book of 20,000 positions over all five setups, movetime 100,
+      | FFA:   random classic openings (the book was not used), movetime 100,
       |        net-ffa1 both sides
 Games | Teams 10,000 (2,500 x 4)   score 8,494.50 (84.9%)
       | FFA   10,000 (2,500 x 4)   score 7,254.00 (72.5%)
@@ -141,7 +157,7 @@ confirmed. Fixed nodes is 20,000 nodes over 10,000 games. Fixed time is
   (FFA_NEXT_DEPTH_FRACTION). Every FFA number above is on that clock; fixing it
   changes what each toggle is worth.
 - FFA has no quiescence search.
-- The Teams confirm is classic only. FFA covers all five setups.
+- Both confirms are classic only.
 - RFP margin 100 is untried as a second arm.
 
 ## v8 -- FFA

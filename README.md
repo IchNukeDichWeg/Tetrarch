@@ -51,6 +51,11 @@ harness at −3.56 ± 9.91 in Teams and −3.62 ± 7.61 in FFA
 (movetime 200) and **FFA +56.33 ± 5.36** (movetime 100). Rows below that list
 two instruments give fixed nodes / fixed time.
 
+The FFA rows were scored with the last seat standing as the winner, but FFA is won on
+points. Scored on points, the same games give +42.47 ± 5.11 for v10. The v9 and v10 FFA
+games were also all played from `classic`. Every FFA row is listed both ways at the
+top of the results in [`docs/AB.md`](docs/AB.md).
+
 | release | feature | Elo | instrument |
 |---|---|---|---|
 | [v10](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v10) | Teams: depth start at 90% + PartialDepth | **+67.65 ± 6.40** | fixed time |
