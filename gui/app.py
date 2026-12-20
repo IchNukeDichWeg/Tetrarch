@@ -148,14 +148,23 @@ def play_page():
 
 # --- interactive play ------------------------------------------------------
 #
-# The client holds a FEN4 and nothing else. Every reply carries the whole
+# The client holds a FEN4, and the keys of the earlier positions, which it only
+# hands back. Every reply carries the whole
 # render state, so the page never applies a rule of its own: no move
 # generation, no legality, no promotion logic, no elimination. viewer.html
 # replays PGN4 in JavaScript and needs a differential gate for exactly that
 # reason (tests/js_replay_check.js); this page cannot drift because it never
 # decides anything.
 
-def _render_state(board):
+def _render_state(board, history=()):
+    """Settle the position and describe it. `history` is the key of every
+    earlier position, which is what ends a threefold repetition."""
+    history = list(history)
+    game.resolve(board)
+    # What the client gets and hands back is the FEN4, which cannot say that a
+    # queen was promoted (RULES.md 11.2). Render that same reading, or the
+    # position never has the key it had last time and no repetition is found.
+    board = Board.from_fen4(board.to_fen4(), board.mode)
     grid = []
     for rank in range(14):
         row = []
@@ -181,7 +190,13 @@ def _render_state(board):
     ended = game.resolve(board)
     legal = [move_str(m) for m in gen.gen_legal(board)]
     in_check = gen.in_check(board, board.turn)
-    if ended is None:
+    finished = None if ended else game.finish(board, history)
+    if finished:
+        # A repetition, the fifty-move rule or a claimed win. The seat to move
+        # still has moves, so the status has to say it is over.
+        status, legal = "over", []
+        ended = {"text": game.ending_text(board, finished)}
+    elif ended is None:
         status = "check" if in_check else "playing"
     elif board.mode == MODE_TEAMS:
         status = ended["over"]                      # checkmate | stalemate
@@ -197,9 +212,28 @@ def _render_state(board):
         "alive": [bool(a) for a in board.alive],
         "points": [int(p) for p in board.points],
         "legal": legal,
+        # The client hands these back with the next move. Hex, because a
+        # 64-bit key does not fit a JavaScript number. No position older than
+        # the last capture or pawn move can repeat, so the rest is dropped.
+        "keys": ["%x" % k for k in
+                 (history[-board.halfmove:] if board.halfmove else [])],
         "status": status,
         "result": ended["text"] if ended else None,
     }
+
+
+def _keys_from(payload):
+    """The earlier positions of the game, as _render_state sent them. The
+    server keeps no game, so without these it can neither end a threefold
+    repetition nor let the engine see one coming (§10.2)."""
+    keys = payload.get("keys") or []
+    if not isinstance(keys, list) or len(keys) > game.FIFTY_MOVE_PLIES:
+        raise BadInput("keys must be a list of at most %d position keys"
+                       % game.FIFTY_MOVE_PLIES)
+    try:
+        return [int(k, 16) & (2 ** 64 - 1) for k in keys]
+    except (TypeError, ValueError):
+        raise BadInput("keys must be hexadecimal strings") from None
 
 
 def _board_from(payload):
@@ -227,9 +261,10 @@ def api_play_move():
     except Exception as exc:                                    # noqa: BLE001
         return jsonify({"error": str(exc)}), 400
     token = _str(payload, "move")
+    history = _keys_from(payload) + [board.key]
     if game.play_token(board, token) is None:
         return jsonify({"error": "illegal move %r" % token}), 400
-    return jsonify(_render_state(board))
+    return jsonify(_render_state(board, history))
 
 
 @app.route("/api/play/engine", methods=["POST"])
@@ -256,6 +291,7 @@ def api_play_engine():
     # seat comes back playable rather than stuck.
     if game.resolve(board):
         return jsonify(_render_state(board))
+    history = _keys_from(payload)
     movetime = _int(payload, "movetime", 1000, 50, 30000)
     want_net = (_str(payload, "net") or "auto").strip()
     if want_net == "auto":
@@ -270,7 +306,7 @@ def api_play_engine():
         # fault: search refuses it (§7) and this used to be the only shape in
         # the whole API that came back 500 instead of 400.
         try:
-            result = search(board, Limits(movetime=movetime))
+            result = search(board, Limits(movetime=movetime), None, history)
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
     if not result.best:
@@ -279,9 +315,10 @@ def api_play_engine():
     if payload.get("apply", True):
         for m in gen.gen_legal(board):
             if move_str(m) == played:
+                history = history + [board.key]
                 board.make(m)
                 break
-    state = _render_state(board)
+    state = _render_state(board, history)
     state.update({"move": played, "score": result.score, "depth": result.depth,
                   "nodes": result.nodes, "nps": result.nps, "note": note})
     return jsonify(state)

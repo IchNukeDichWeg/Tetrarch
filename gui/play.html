@@ -546,8 +546,9 @@ function describe(){
     return true;
   }
   if (state.status === "over"){
-    // FFA: the game has ended and the most points wins (§7), so the winner
-    // can be a seat that is already out. The server words the result.
+    // A draw in either mode, or an FFA game that has ended. In FFA the most
+    // points wins (§7), so the winner can be a seat that is already out. The
+    // server words the result.
     say('<span class="big">Game over.</span><div class="note">'
         + state.result + "</div>");
     return true;
@@ -571,6 +572,7 @@ async function tick(){
   const era = game.id;
   const {ok, data} = await post("/api/play/engine", {
     fen4: state.fen4,
+    keys: state.keys,               // the server keeps no game; see app.py
     mode: game.mode,
     // The bundle picks a net by mode AND setup; without this every game was
     // played by classic's net -- net-v5 on modern, -22.15 +/- 10.81 there.
@@ -678,7 +680,7 @@ cv.onclick = async (ev) => {
   }
   const era = game.id;
   const {ok, data} = await post("/api/play/move", {
-    fen4: state.fen4, mode: game.mode, move
+    fen4: state.fen4, keys: state.keys, mode: game.mode, move
   });
   if (era !== game.id) return;
   if (!ok){ say('<span class="warn">' + (data.error || "illegal") + "</span>"); return; }
@@ -816,6 +818,7 @@ hintBtn.onclick = async () => {
   const era = game.id;
   const {ok, data} = await post("/api/play/engine", {
     fen4: state.fen4,
+    keys: state.keys,               // the server keeps no game; see app.py
     mode: game.mode,
     // The bundle picks a net by mode AND setup; without this every game was
     // played by classic's net -- net-v5 on modern, -22.15 +/- 10.81 there.

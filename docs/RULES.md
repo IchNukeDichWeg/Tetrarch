@@ -535,6 +535,15 @@ out keeps the points they scored. Surviving is worth only what it lets you score
 > did not have the most points in 1,761 of 6,771 games that were played to the end
 > (26%). Results and training labels from before the fix cannot be pooled with later ones.
 
+**[C] With two players left, one who is 21 or more points ahead can claim the win** by
+resigning, which awards the other +20 and still leaves the claimant in front
+[cc-terms].
+
+> **ASSUMPTION:** a claim is always made when it wins the game outright, and only then.
+> It is the claimant's choice, and a player who leads the last opponent but trails an
+> eliminated one gains nothing by stopping. `game.claimant` applies it on any seat's
+> turn.
+
 **[C] Stalemate eliminates the stalemated player.** "When a player is checkmated **or
 stalemated**, all of their pieces become inactive and are grayed out." [cc-terms]
 
@@ -706,9 +715,12 @@ as a new position (`setoption name Repetitions`, default on, docs/AB.md). It sco
 the first repeat, not the third -- a deliberate departure from the rule as written,
 on the grounds that a side able to repeat once can nearly always repeat again.
 
-The **game loop** still does not adjudicate a threefold draw. `match.py` and
-`gen_data.py` terminate a shuffle on the 200-ply halfmove clock instead, which
-reaches the same result by a slower road, so nothing is scored wrongly -- only late.
+The **game loop** ends the game on the third occurrence: `game.finish`, which
+`match.py`, `gen_data.py` and the play page all use, in both modes. Until v10 nothing
+did, and a shuffle ran on to the 200-ply halfmove clock or the 400-ply cap. That was
+not only late. A seat could still break the repetition and win a game that was already
+drawn, and the cap pays nobody the +10: 790 of 800 replayed v10 FFA games that ended
+without a winner had repeated a position three times on the way.
 
 ### 10.3 Insufficient material
 

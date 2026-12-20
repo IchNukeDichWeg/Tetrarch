@@ -14,12 +14,20 @@ the most POINTS, dead or alive, and not the seat still standing (§7).
 Section references (§n) are to docs/RULES.md.
 """
 
-from .board import MODE_TEAMS, SEAT_NAMES, move_str
+from .board import ELIM_POINTS, MODE_TEAMS, SEAT_NAMES, move_str
 from . import movegen as gen
 
 #: A draw pays every seat still in the game +10 (§8.2): threefold repetition,
 #: insufficient material, or fifty moves. Teams draws pay nothing.
 DRAW_POINTS = 10
+
+#: 50 moves for each of the four seats (§10.1, an assumption).
+FIFTY_MOVE_PLIES = 200
+
+#: With two seats left, one that is this many points ahead of the other may
+#: claim the win (§7): it resigns, the other seat gets ELIM_POINTS, and one
+#: point is still left over.
+CLAIM_LEAD = ELIM_POINTS + 1
 
 
 def leader(board):
@@ -34,7 +42,7 @@ def result_text(board):
     names = [SEAT_NAMES[s] for s in range(4) if board.points[s] == top]
     if len(names) == 1:
         return "%s wins on %d points" % (names[0], top)
-    return "%s tie on %d points" % (" and ".join(names), top)
+    return "%s tie on %d points" % (", ".join(names), top)
 
 
 def eliminate_stuck(board):
@@ -89,6 +97,68 @@ def resolve(board):
         eliminate_stuck(board)
 
 
+def claimant(board):
+    """The seat that can end an FFA game by claiming the win (§7), or None.
+
+    The rule lets a seat CLAIM_LEAD ahead of the only other live seat stop. It
+    is a choice, so this names the seat only when stopping wins outright: it
+    has to stay ahead of the two eliminated seats as well. A seat that leads
+    its opponent and trails a dead one still has points to play for.
+    """
+    if board.mode == MODE_TEAMS or sum(board.alive) != 2:
+        return None
+    seat = leader(board)
+    if seat is None or not board.alive[seat]:
+        return None
+    other = next(s for s in range(4) if board.alive[s] and s != seat)
+    if board.points[seat] - board.points[other] < CLAIM_LEAD:
+        return None
+    return seat
+
+
+def finish(board, history):
+    """The endings that are not a seat running out of moves. Returns None while
+    play goes on, else a one-word reason, with the points the rule pays already
+    on the board.
+
+    `history` is the key of every earlier position of the game, oldest first
+    and without the current one -- the list the search takes as repetitions.
+    Call it after resolve() says the game is still on: checkmate outranks the
+    fifty-move count.
+
+    A repeat counts positions, not visits in a row, and the key holds the alive
+    mask but not the points (§10.2).
+    """
+    seat = claimant(board)
+    if seat is not None:
+        # The claimant resigns, and the other live seat is paid for it.
+        board.points = list(board.points)
+        for other in range(4):
+            if board.alive[other] and other != seat:
+                board.points[other] += ELIM_POINTS
+        return "claim"
+    if board.halfmove >= FIFTY_MOVE_PLIES:
+        award_draw(board)
+        return "fifty-move"
+    if history.count(board.key) >= 2:
+        award_draw(board)
+        return "threefold"
+    return None
+
+
+#: What finish() returns, for a person to read.
+ENDINGS = {"claim": "win claimed, %d points ahead or more" % CLAIM_LEAD,
+           "fifty-move": "fifty-move rule",
+           "threefold": "threefold repetition"}
+
+
+def ending_text(board, reason):
+    """One line for a game finish() ended."""
+    if board.mode == MODE_TEAMS:
+        return "Draw: " + ENDINGS[reason]
+    return "%s (%s)" % (result_text(board), ENDINGS[reason])
+
+
 def play_token(board, token):
     """Apply a from-to move token and settle the position. Returns the move.
 
@@ -112,8 +182,7 @@ def play_token(board, token):
 
 def award_draw(board):
     """+10 to every seat still in the game (§8.2). FFA only; Teams draws pay
-    nothing, and the caller decides what counts as a draw -- repetition,
-    fifty moves, insufficient material -- because each is detected elsewhere."""
+    nothing. finish() decides what counts as one."""
     if board.mode == MODE_TEAMS:
         return
     board.points = list(board.points)

@@ -105,8 +105,8 @@ def play_one(job):
 
     start_fen4 = board.to_fen4().replace("\n", "")
     moves, scores = [], []
-    # Every position the game has been through, so a self-play game cannot
-    # shuffle for 200 plies believing each repeat is a fresh position (§10.2).
+    # Every position the game has been through: the search scores a repeat with
+    # it, and game.finish ends the game on the third (§10.2).
     history = []
     result, reason = None, ""
     resign_run = 0
@@ -128,13 +128,11 @@ def play_one(job):
                 result = 0.5
             reason = ended["over"].replace(" ", "-")
             break
-        if board.halfmove >= 200:
-            if ffa:
-                game_rules.award_draw(board)
-                result = [game_rules.ffa_score(board, s) for s in range(4)]
-            else:
-                result = 0.5
-            reason = "fifty-move"
+        drawn = game_rules.finish(board, history)
+        if drawn:
+            result = ([game_rules.ffa_score(board, s) for s in range(4)] if ffa
+                      else 0.5)
+            reason = drawn
             break
 
         # Through the root driver, not core.search directly: iterative
@@ -161,8 +159,8 @@ def play_one(job):
         # a threshold, and consecutive plies are DIFFERENT seats here, so the
         # run means nothing. A seat 2500 ahead of one opponent still has two
         # more; the game is not over and cutting it there would teach the net
-        # that it is. FFA games therefore run to the fifty-move rule or the
-        # ply cap, which is most of why they cost 3-4x a Teams game.
+        # that it is. FFA games therefore run until a rule ends them or the
+        # ply cap does, which is most of why they cost 3-4x a Teams game.
         if ffa:
             continue
         if abs(scores[-1]) >= RESIGN_CP:

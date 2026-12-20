@@ -1752,7 +1752,7 @@ def test_ffa_elimination():
     ended = game.resolve(b)
     check("a shared top score names no single winner",
           ended["seat"] is None and ended["text"]
-          == "%s and %s tie on 99 points" % (SEAT_NAMES[BLUE],
+          == "%s, %s tie on 99 points" % (SEAT_NAMES[BLUE],
                                              SEAT_NAMES[GREEN]),
           "%r" % (ended,))
     b.points = [0, 99, 5, 98]
@@ -1813,6 +1813,117 @@ def test_ffa_elimination():
           and sum(b.alive) == 1 and sum(b.points) > 0,
           "%r after %d plies" % (ended, plies))
 
+
+
+def test_game_endings():
+    section("endings other than mate: claim, fifty-move, threefold (7, 10)")
+
+    def shuffled(mode, rounds):
+        """Knights out and back, `rounds` times: (board, earlier keys). Every
+        round returns to the start position, eight plies later."""
+        b = start_board("classic", mode)
+        keys = []
+        for _ in range(rounds):
+            out = []
+            for step in range(8):
+                legal = fast.gen_legal(b)
+                if step < 4:
+                    m = next(x for x in legal
+                             if PC_TYPE[b.sq[mv_from(x)]] == KNIGHT)
+                    out.append(m)
+                else:
+                    back = out[step - 4]
+                    m = next(x for x in legal if mv_from(x) == mv_to(back)
+                             and mv_to(x) == mv_from(back))
+                keys.append(b.key)
+                b.make(m)
+        return b, keys
+
+    for mode, paid in ((MODE_TEAMS, 0), (MODE_FFA, game.DRAW_POINTS)):
+        b, keys = shuffled(mode, 1)
+        once = game.finish(b, keys)
+        b, keys = shuffled(mode, 2)
+        check("%s: the third occurrence is a draw and the second is not"
+              % ("FFA" if mode == MODE_FFA else "Teams"),
+              once is None and game.finish(b, keys) == "threefold"
+              and list(b.points) == [paid] * 4,
+              "second %r, points %r" % (once, list(b.points)))
+
+    b = start_board("classic", MODE_FFA)
+    b.halfmove = game.FIFTY_MOVE_PLIES - 1
+    early = game.finish(b, [])
+    b.halfmove += 1
+    check("the fifty-move rule fires at %d plies" % game.FIFTY_MOVE_PLIES,
+          early is None and game.finish(b, []) == "fifty-move"
+          and list(b.points) == [game.DRAW_POINTS] * 4)
+
+    # 21 points ahead with two seats left. Each row: alive, points, the seat
+    # that claims or None.
+    cases = [
+        ("21 ahead of the last opponent", [1, 1, 0, 0], [41, 20, 5, 5], RED),
+        ("20 ahead is not enough", [1, 1, 0, 0], [40, 20, 5, 5], None),
+        ("three seats left", [1, 1, 1, 0], [80, 20, 5, 5], None),
+        ("behind a seat that is out", [1, 1, 0, 0], [41, 20, 50, 5], None),
+        ("level with a seat that is out", [1, 1, 0, 0], [41, 20, 41, 5], None),
+        ("the leader is out", [0, 1, 0, 1], [90, 41, 5, 20], None),
+    ]
+    rows = []
+    for name, alive, points, want in cases:
+        b = start_board("classic", MODE_FFA)
+        b.alive = [bool(a) for a in alive]
+        b.points = list(points)
+        b.recompute_key()
+        got = game.claimant(b)
+        ended = game.finish(b, [])
+        paid = list(points)
+        if want is not None:
+            paid[BLUE] += ELIM_POINTS
+        rows.append((name, got == want and list(b.points) == paid
+                     and ended == ("claim" if want is not None else None)
+                     and (want is None or game.leader(b) == want)))
+    check_all("a win is claimed exactly when claiming wins", rows)
+    b = start_board("classic")
+    b.points = [99, 0, 0, 0]
+    check("Teams has no claim", game.claimant(b) is None)
+
+    # The runners, not only the function. Two engines that can only shuffle
+    # do not exist, so the match loop is driven with a scripted one.
+    import match
+
+    class Shuffler:
+        def bestmove(self, fen4, moves, _go):
+            n = len(moves)
+            b = start_board("classic", MODE_TEAMS)
+            script, out = [], []
+            for step in range(8):
+                legal = fast.gen_legal(b)
+                if step < 4:
+                    m = next(x for x in legal
+                             if PC_TYPE[b.sq[mv_from(x)]] == KNIGHT)
+                    out.append(m)
+                else:
+                    back = out[step - 4]
+                    m = next(x for x in legal if mv_from(x) == mv_to(back)
+                             and mv_to(x) == mv_from(back))
+                script.append(move_str(m))
+                b.make(m)
+            return script[n % 8]
+
+    real = match.get_engine
+    match.get_engine = lambda *_a, **_k: Shuffler()
+    try:
+        for mode, play in ((MODE_TEAMS, match.play_game),
+                           (MODE_FFA, match.play_game_ffa)):
+            rec = play((0, 0, 0, "classic", mode, 0, "x", "x", "nodes 1", 0,
+                        False, None, None, 1, {}, {}))
+            check("match.py ends a %s shuffle on the third occurrence"
+                  % ("FFA" if mode == MODE_FFA else "Teams"),
+                  rec["reason"] == "threefold" and rec["plies"] == 16
+                  and rec["score"] == 0.5, "%r" % (
+                      {k: rec.get(k) for k in ("reason", "plies", "score",
+                                               "error")},))
+    finally:
+        match.get_engine = real
 
 
 #: bench.py's per-position node counts with the default net and the default
@@ -4695,6 +4806,53 @@ def test_protocol_contracts():
                            json={"fen4": start, "movetime": None}).status_code
         check("and a null movetime means the default", code == 200, code)
 
+        # The server keeps no game, so the page hands the history back. It
+        # used to send the FEN4 alone: no repetition was ever seen, by the
+        # game or by the engine, which shuffled without knowing it.
+        st = client.post("/api/play/new", json={"setup": "classic",
+                                                "mode": "ffa"}).get_json()
+        sent, back = [], {}
+        while st["status"] != "over" and len(sent) < 40:
+            seat, n = st["turn"], len(sent) % 8
+            knights = [m for m in st["legal"]
+                       if st["grid"][int(re.match(r"[a-n](\d+)", m)[1]) - 1]
+                       [ord(m[0]) - 97]["t"].upper() == "N"]
+            mv = knights[0] if n < 4 else back[seat]
+            src, dst = re.match(r"([a-n]\d+)([a-n]\d+)", mv).groups()
+            back[seat] = dst + src
+            sent.append(mv)
+            st = client.post("/api/play/move", json={
+                "fen4": st["fen4"], "keys": st["keys"], "mode": "ffa",
+                "move": mv}).get_json()
+        check("the play page ends a game on a threefold repetition",
+              len(sent) == 16 and st["points"] == [10] * 4
+              and not st["legal"] and "threefold" in st["result"],
+              "%d plies, %r" % (len(sent), st.get("result")))
+        # With a promoted queen on the board, which FEN4 writes as a queen.
+        b = start_board("classic", MODE_FFA)
+        b.sq[sq_from_name("g7")] = make_piece(RED, PQUEEN)
+        b.recompute_key()
+        made = gui_app._render_state(b, [])
+        again = Board.from_fen4(made["fen4"], MODE_FFA).key
+        moved = client.post("/api/play/move", json={
+            "fen4": made["fen4"], "mode": "ffa",
+            "move": made["legal"][0]}).get_json()
+        seen = gui_app._render_state(b, [again, again])
+        check("a promoted queen does not hide a repetition from the page",
+              b.key != again and moved["keys"] in ([], ["%x" % again])
+              and seen["status"] == "over", seen["status"])
+        html = open(os.path.join(root, "gui", "play.html")).read()
+        calls = re.findall(r'post\("/api/play/(?:move|engine)"(.*?)\}\);',
+                           html, re.S)
+        check("play.html sends the history with every move and search",
+              len(calls) == 3 and all("keys: state.keys" in c for c in calls),
+              "%d requests" % len(calls))
+        bad_keys = [client.post("/api/play/move", json={
+            "fen4": start, "move": "h2h3", "keys": k}).status_code
+            for k in ("ab", [5], ["zz"], ["1"] * 201)]
+        check("malformed history is a 400", bad_keys == [400] * 4,
+              "%r" % (bad_keys,))
+
         check("an unknown net really is replaced by the hand eval it reports",
               loaded is None and "hand eval" in reply["note"],
               "loaded %r, note %r" % (loaded, reply.get("note")))
@@ -4762,6 +4920,7 @@ def main():
     run(test_ffa_points)
     run(test_ffa_multipv_info)
     run(test_ffa_elimination)
+    run(test_game_endings)
     run(test_ffa_multicheck)
     run(test_net_bundle)
     run(test_net_versions)

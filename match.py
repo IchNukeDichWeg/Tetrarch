@@ -428,7 +428,7 @@ def play_game_ffa(job):
         return {"index": index, "error": "engine start: %r" % (exc,)}
 
     rng = random.Random(seed)
-    moves, played = [], []
+    moves, played, keys = [], [], []      # keys: for the threefold rule
     score = None
     reason = ""
     clocks = Clocks.from_go(go_string)
@@ -443,12 +443,13 @@ def play_game_ffa(job):
             reason = ended["over"].replace(" ", "-")
             score = ffa_score(board, a_seat)
             break
-        if board.halfmove >= 200:
-            # A real draw under the rules, so it pays (§8.2) before the
-            # standing is read. The ply cap below is an adjudication and does
-            # not pay: nothing in the rules ended that game.
-            game.award_draw(board)
-            reason = "fifty-move"
+        drawn = game.finish(board, keys)
+        if drawn:
+            # A real ending under the rules, so finish() has paid for it
+            # before the standing is read. The ply cap below is an
+            # adjudication and does not pay: nothing in the rules ended that
+            # game.
+            reason = drawn
             score = ffa_score(board, a_seat)
             break
 
@@ -494,6 +495,7 @@ def play_game_ffa(job):
             chosen = match[0]
         moves.append(move_str(chosen))
         played.append(chosen)
+        keys.append(board.key)
         board.make(chosen)
     else:
         reason = "adjudicated at %d plies" % MAX_PLIES
@@ -578,6 +580,7 @@ def play_game(job):
     rng = random.Random(seed)
     moves = []
     played = []
+    keys = []                             # for the threefold rule
     result = None
     reason = ""
     clocks = Clocks.from_go(go_string)
@@ -595,8 +598,9 @@ def play_game(job):
                 result = 0.5
                 reason = "stalemate %s" % SEAT_NAMES[board.turn]
             break
-        if board.halfmove >= 200:
-            result, reason = 0.5, "fifty-move"
+        drawn = game.finish(board, keys)
+        if drawn:
+            result, reason = 0.5, drawn
             break
 
         engine = engines[board.turn & 1]
@@ -626,6 +630,7 @@ def play_game(job):
             chosen = match[0]
         moves.append(move_str(chosen))
         played.append(chosen)
+        keys.append(board.key)
         board.make(chosen)
     else:
         result, reason = 0.5, "adjudicated at %d plies" % MAX_PLIES
@@ -676,7 +681,7 @@ def summarise(by_opening, games, elapsed):
     """
     ffa = any(g.get("mode") == "ffa" for g in games)
     step = 3 if ffa else 2
-    decisive_keys = (("last-seat-standing",) if ffa
+    decisive_keys = (("last-seat-standing", "claim") if ffa
                      else ("checkmate", "resign"))
     complete = [v for v in by_opening.values() if len(v) == ROTATIONS]
     partial = len(by_opening) - len(complete)
