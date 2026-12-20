@@ -244,9 +244,19 @@ def get_engine(side, command, setup, mode, hash_mb=16, net=None, opts=()):
 
 # --- openings ---------------------------------------------------------------
 
-#: Set once in main. A module global so the job generator can read it without
-#: shipping a copy of the book to every worker.
+#: Set once in main, and handed to every pool worker by _worker_init. It used to
+#: rely on fork() copying it. macOS spawns workers and so does Linux from
+#: Python 3.14 (forkserver), and there every worker saw None and silently
+#: played `--opening-plies` random plies of `--setup` instead of the book.
+#: All five v10 FFA matches were played that way (docs/AB.md, "The book never
+#: reached the workers").
 BOOK = None
+
+
+def _worker_init(book):
+    global BOOK
+    BOOK = book
+    _ignore_sigint()
 
 
 def per_setup(games, book):
@@ -1072,7 +1082,8 @@ def main():
                 absorb(play(job))
                 progress()
         else:
-            with multiprocessing.Pool(nproc, initializer=_ignore_sigint) as pool:
+            with multiprocessing.Pool(nproc, initializer=_worker_init,
+                                      initargs=(BOOK,)) as pool:
                 for record in pool.imap_unordered(play,
                                                   jobs(args.positions, args),
                                                   chunksize=1):

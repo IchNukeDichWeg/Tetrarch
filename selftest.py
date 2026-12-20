@@ -3410,6 +3410,51 @@ def test_uci_incremental_position():
     check("and the position is the legal prefix", after_bad == snapshot(fresh))
 
 
+def test_match_book():
+    section("match.py --book reaches the worker processes")
+    import subprocess
+
+    # End to end, through the pool, because that is where it broke: the book
+    # lived in a module global and spawned workers never saw it. Random
+    # engines, so it costs no search. Each logged game must replay from its
+    # book position; `modern` after eight plies shares no line with the
+    # random classic openings the bug fell back to.
+    rng = random.Random(5)
+    fens = []
+    for _ in range(2):
+        b = start_board("modern")
+        for _ply in range(8):
+            b.make(rng.choice(fast.gen_legal(b)))
+        fens.append(b.to_fen4().replace("\n", ""))
+    path = os.path.join(SCRATCH, "tetrarch-book-%d.txt" % os.getpid())
+    log = path + ".jsonl"
+    try:
+        with open(path, "w") as fh:
+            fh.write("# mode teams\n" + "".join("modern %s\n" % f for f in fens))
+        here = os.path.dirname(os.path.abspath(__file__))
+        proc = subprocess.run(
+            [sys.executable, "match.py", "2", "--log", log, "--book", path,
+             "--engine-a", "random", "--engine-b", "random", "--nodes", "1",
+             "--workers", "2", "--quiet"],
+            cwd=here, capture_output=True, text=True, timeout=300)
+        games = [json.loads(line) for line in open(log)] \
+            if os.path.exists(log) else []
+        games = [g for g in games if not g.get("header")]
+        good = 0
+        for g in games:
+            b = rotate(Board.from_fen4(fens[g["opening"] % 2], MODE_TEAMS),
+                       g["rotation"])
+            good += all(game.play_token(b, t) is not None
+                        for t in g["moves"].split())
+        check("every game starts from its book position",
+              len(games) == 8 and good == 8,
+              "%d of %d replay; %s" % (good, len(games), proc.stderr[-300:]))
+    finally:
+        for name in (path, log):
+            if os.path.exists(name):
+                os.remove(name)
+
+
 def test_match_clock():
     section("match.py clock instrument (--tc)")
     import match
@@ -4723,6 +4768,7 @@ def main():
     run(test_pgn4_ffa_elimination)
     run(test_match_ffa)
     run(test_match_clock)
+    run(test_match_book)
     run(test_ffa_data)
     run(test_pgn4)
     run(test_js_replay)
