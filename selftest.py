@@ -4657,6 +4657,21 @@ def test_match_strict():
     engine.close()
     check("a valid configuration still plays", move not in (None, "0000"), move)
 
+    # A book mixes the setups and a bundle picks the net by setup, so the
+    # engine has to hear each game's own. It got the run's --setup, and played
+    # modern openings with the net for classic.
+    engine = match.UciEngine(cmd, "classic", MODE_TEAMS, 1,
+                             os.path.join(root, "nets", "bundle.txt"))
+    said = []
+    for setup in ("modern", "classic"):
+        engine.newgame(setup)
+        said.append(" ".join(engine.seen))
+    engine.close()
+    named = uci_mod.load_bundle(uci_mod.DEFAULT_BUNDLE)
+    check("a bundle plays each game with the net for its setup",
+          all(os.path.basename(named[(MODE_TEAMS, s)]) in text
+              for s, text in zip(("modern", "classic"), said)), repr(said))
+
     # The ranges `uci` prints are the ones setoption clamps to.
     out = io.StringIO()
     with contextlib.redirect_stdout(out):

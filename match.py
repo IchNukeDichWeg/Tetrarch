@@ -289,7 +289,10 @@ class UciEngine:
             if line.startswith(token):
                 return line
 
-    def newgame(self):
+    def newgame(self, setup):
+        # The setup of this game, not of the run: a book mixes all five, and a
+        # bundle picks the net by it.
+        self._send("setoption name Setup value %s" % setup)
         self._send("ucinewgame")
         self._ready()
 
@@ -333,7 +336,9 @@ def get_engine(side, command, setup, mode, hash_mb=16, net=None, opts=()):
     """
     if command == RANDOM_ENGINE:
         return RANDOM_ENGINE
-    key = (side, command, setup, mode, hash_mb, net, opts)
+    # Not keyed on the setup: newgame sends it, and a process per setup would
+    # give each worker five per side.
+    key = (side, command, mode, hash_mb, net, opts)
     engine = _ENGINE_CACHE.get(key)
     # A process that died in an earlier game is replaced, not reused. It used
     # to stay cached, so one crash turned every later game in that worker into
@@ -348,14 +353,14 @@ def get_engine(side, command, setup, mode, hash_mb=16, net=None, opts=()):
     if engine is not None:
         if engine.proc.poll() is None:
             try:
-                engine.newgame()
+                engine.newgame(setup)
                 return engine
             except (OSError, RuntimeError, ValueError):
                 pass
         engine.close()
     engine = UciEngine(command, setup, mode, hash_mb, net, opts)
     _ENGINE_CACHE[key] = engine
-    engine.newgame()
+    engine.newgame(setup)
     return engine
 
 
@@ -525,7 +530,7 @@ def play_game_ffa(job):
      go_string, seed, want_pgn4, net_a, net_b, hash_mb, opts_a, opts_b) = job
 
     if BOOK is not None:
-        _setup, fen4 = BOOK[opening_seed % len(BOOK)]
+        setup, fen4 = BOOK[opening_seed % len(BOOK)]
         board = Board.from_fen4(fen4, mode)
     else:
         board = make_opening(setup, mode, plies, opening_seed)
@@ -620,6 +625,7 @@ def play_game_ffa(job):
 
     order = game.placement(board)
     record = {"index": index, "opening": opening_seed, "rotation": rotation,
+              "setup": setup,
               "mode": "ffa", "score": score, "reason": reason,
               "plies": len(moves), "a_seat": a_seat,
               # A flagged is scored as losing all three contests, so it is
@@ -650,7 +656,7 @@ def play_game(job):
      go_string, seed, want_pgn4, net_a, net_b, hash_mb, opts_a, opts_b) = job
 
     if BOOK is not None:
-        _setup, fen4 = BOOK[opening_seed % len(BOOK)]
+        setup, fen4 = BOOK[opening_seed % len(BOOK)]
         base = Board.from_fen4(fen4, mode)
     else:
         base = make_opening(setup, mode, plies, opening_seed)
@@ -753,6 +759,7 @@ def play_game(job):
         result, reason = 0.5, "adjudicated at %d plies" % MAX_PLIES
 
     record = {"index": index, "opening": opening_seed, "rotation": rotation,
+              "setup": setup,
               "score": result, "reason": reason, "plies": len(moves),
               "a_team": a_team, "moves": " ".join(moves)}
     if flag:
