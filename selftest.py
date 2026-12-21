@@ -4513,6 +4513,48 @@ def test_match_log_header():
                   run.returncode != 0 and what in run.stderr,
                   (run.stderr.strip().splitlines() or ["no message"])[0][:70])
 
+        # Two nets are two experiments. One confident Elo over both measured
+        # neither.
+        def tranche(path, seed, **header):
+            with open(path, "w") as fh:
+                fh.write(json.dumps(dict(
+                    {"header": 1, "go": "go nodes 20000", "mode": "teams",
+                     "book_sha256": None, "hash": 16, "net_a": "a.nnue",
+                     "opt_a": [], "workers": 9}, **header)) + "\n")
+                for i, s in enumerate([1.0, 0.0, 0.5, 0.5] * 2):
+                    fh.write(json.dumps(
+                        {"index": i, "opening": seed + i // 4,
+                         "rotation": i % 4, "score": s, "reason": "checkmate",
+                         "plies": 40}) + "\n")
+            return open(path).read()
+
+        def pooled(*texts):
+            path = os.path.join(d, "pooled.jsonl")
+            with open(path, "w") as fh:
+                fh.write("".join(texts))
+            return summarise(path)
+
+        part = os.path.join(d, "part.jsonl")
+        one = tranche(part, 100)
+        check_all("summarise refuses to pool two experiments",
+                  [(key, pooled(one, tranche(part, 200, **{key: value}))
+                    .returncode != 0)
+                   for key, value in (("net_a", "b.nnue"), ("hash", 64),
+                                      ("opt_a", ["LMR=false"]))])
+        run = pooled(one, tranche(part, 200, workers=48))
+        check("a second tranche on another box is pooled, with a warning",
+              run.returncode == 0 and "4 complete rotations" in run.stdout
+              and "worker counts" in run.stderr, run.stderr[-90:])
+        run = pooled(one, one)
+        check("the same seed twice counts once, and is named",
+              "2 complete rotations" in run.stdout
+              and "INCOMPLETE" not in run.stdout
+              and "8 games repeat" in run.stderr, run.stderr[-90:])
+        text = open(nodes).read()
+        run = pooled(text)
+        check("one rotation has no margin", "+/- inf" in run.stdout,
+              run.stdout.splitlines()[1])
+
         # An old log has no header. It must still summarise -- there are real
         # ones in docs/AB.md's campaigns -- and must say that it cannot be
         # checked for a mixture.

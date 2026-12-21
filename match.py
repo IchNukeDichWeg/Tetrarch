@@ -420,7 +420,8 @@ def per_setup(games, book):
         out.append("  %-9s %6d   %.4f   %+7.2f +/- %.2f"
                    % (setup, len(sums), rate, elo(rate),
                       (elo(min(rate + err, 0.9999))
-                       - elo(max(rate - err, 0.0001))) / 2))
+                       - elo(max(rate - err, 0.0001))) / 2
+                      if len(sums) > 1 else float("inf")))
     return "\n".join(out)
 
 
@@ -823,7 +824,8 @@ def summarise(by_opening, games, elapsed):
         var = sum((s - mean) ** 2 for s in sums) / max(1, len(sums) - 1)
         se_rate = math.sqrt(var / len(sums)) / ROTATIONS
         e = elo(rate)
-        if 0.0 < rate < 1.0:
+        # One rotation has no spread to estimate a margin from.
+        if 0.0 < rate < 1.0 and len(sums) > 1:
             margin = Z95 * se_rate * 400.0 / (math.log(10) * rate * (1 - rate))
         else:
             margin = float("inf")
@@ -1018,7 +1020,8 @@ def main():
     if args.summarise:
         # Everything summarise() needs is in the log: it groups by opening and
         # sums the rotation, and both fields are written per game.
-        games, by_opening, headers = [], {}, []
+        games, by_opening, headers, repeats = [], {}, [], 0
+        seen_games = set()
         with open(args.summarise) as fh:
             for line in fh:
                 try:
@@ -1028,6 +1031,14 @@ def main():
                 if g.get("header"):
                     headers.append(g)
                     continue
+                # The same seed twice gives the same openings again. Counted, the
+                # second copy made every rotation eight games long, and the
+                # whole log was dropped as incomplete.
+                if "opening" in g:
+                    if (g["opening"], g["rotation"]) in seen_games:
+                        repeats += 1
+                        continue
+                    seen_games.add((g["opening"], g["rotation"]))
                 games.append(g)
                 if g.get("score") is not None:
                     by_opening.setdefault(g["opening"], []).append(g["score"])
@@ -1037,15 +1048,36 @@ def main():
         # the tool answered a mixed file with one confident Elo -- and a
         # Teams+FFA mixture was reported entirely on the thirteen-bucket FFA
         # scale, because the mode was inferred from the absence of a marker.
+        # The engines are the other half: two tranches with different nets,
+        # options or hash are two experiments, and their pooled Elo measures
+        # neither. A field an older header lacks cannot be compared.
         for field, what in (("go", "instrument"), ("mode", "mode"),
-                            ("book_sha256", "book")):
-            seen = {h.get(field) for h in headers}
+                            ("book_sha256", "book"), ("setup", "setup"),
+                            ("opening_plies", "opening plies"),
+                            ("hash", "hash"),
+                            ("engine_a", "engine A"), ("engine_b", "engine B"),
+                            ("net_a", "net A"), ("net_b", "net B"),
+                            ("opt_a", "options A"), ("opt_b", "options B")):
+            seen = {", ".join(sorted(h[field])) if isinstance(h[field], list)
+                    else h[field] for h in headers if field in h}
             if len(seen) > 1:
                 raise SystemExit(
                     "%s pools two values of %s: %s.\nDifferent instruments "
                     "cannot be pooled -- summarise each tranche separately."
                     % (args.summarise, what,
                        ", ".join(repr(v) for v in sorted(seen, key=str))))
+        for field, what in (("workers", "worker counts"),
+                            ("tetrarch_git", "commits")):
+            seen = {h[field] for h in headers if h.get(field)}
+            if len(seen) > 1:
+                print("warning: %s pools tranches with different %s: %s"
+                      % (args.summarise, what,
+                         ", ".join(str(v) for v in sorted(seen))),
+                      file=sys.stderr)
+        if repeats:
+            print("warning: %d games repeat an opening and rotation that is "
+                  "already in %s (the same seed twice?) and are left out"
+                  % (repeats, args.summarise), file=sys.stderr)
         if not headers:
             print("warning: %s has no header line, so its instrument is "
                   "unknown and a mixed file cannot be detected. Written "
