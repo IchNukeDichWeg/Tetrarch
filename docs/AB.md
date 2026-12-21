@@ -85,6 +85,48 @@ through the same aliased pairing and has not been re-run.
 
 ## Results
 
+### FFA generation 3 -- net-ffa3, CONFIRMED +45.25 +/- 5.10 at fixed time
+
+The generation 2 recipe again, with net-ffa2 as teacher and three times the games.
+
+| | |
+|---|---|
+| Games | 300,000 asked, 299,943 played (57 dead openings), `--mode ffa --nodes 7500 --setup all --seed 2013` |
+| Teacher | net-ffa2, with FFAPointsGoal and FFARepPoints on |
+| Endings | claim 57.99%, last seat standing 28.57%, threefold 8.17%, ply cap 5.27%, one fifty-move draw |
+| Positions | 56,460,083; 55,325,280 after the held-out split |
+| Training | 4 epochs, lambda 0.7, batch 1024; best held-out loss at **epoch 1** (0.00893, then 0.00895, 0.00895, 0.00899) |
+| Net | `nets/net-ffa3.nnue` (md5 22fd3ba971254fbe0ef62a5ecde85e79) |
+| Time | self-play 1h09m at 72.4 games/s, training 1h38m, both on an AMD EPYC 7R32 with 96 threads |
+
+Screen against net-ffa2, same tree and defaults on both sides:
+
+```
+Instrument  fixed nodes 20,000, book-ffa20k, seed 13, 96 workers, EPYC 7R32, 21.12.2026, tree 82a9f1d
+Elo         +53.04 +/- 10.97   (500 complete rotations)
+Games       2,000   score 1,151.50 (57.6%)
+Dist        0, 3, 8, 16, 33, 59, 103, 77, 89, 57, 29, 20, 6
+Placed      678 / 498 / 423 / 401 (1st/2nd/3rd/4th)
+Points      A 45.4, B 39.7 mean per seat
+```
+
+Confirm at fixed time, same pairing:
+
+```
+Instrument  movetime 100, hash 16, book-ffa20k, seed 14, 48 workers, EPYC 7R32, 21.12.2026, tree 82a9f1d
+Elo         +45.25 +/- 5.10   (2500 complete rotations)
+Games       10,000   score 5,647.50 (56.5%)
+Dist        2, 19, 48, 116, 226, 280, 445, 386, 418, 277, 184, 75, 24
+Placed      3,149 / 2,580 / 2,326 / 1,945 (1st/2nd/3rd/4th)
+Points      A 46.6, B 42.4 mean per seat
+Ended       claim 57.07%, last seat 31.49%, threefold 5.96%, adjudicated 5.48%
+Time        1h09m11s, 2.41 games/s
+```
+
+No crashes or illegal moves in the logs. Both sides used the ffa_rank_cp table fitted to
+net-ffa2, so a refit to net-ffa3 is owed. `nets/bundle.txt` still loads net-ffa2 for FFA.
+The run is `scripts/ffa3-box.sh`.
+
 ### ffa_rank_cp refit to net-ffa2 -- KEPT-ON-NULL, +0.12 +/- 4.34 at fixed time
 
 `ffa_rank_cp` turns a final points standing into centipawns for FFAPointsGoal
