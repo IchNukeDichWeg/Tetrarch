@@ -2177,15 +2177,17 @@ def test_search_toggles():
             setter(False)
         core.clear_hash()
         plain = core.search(b, 5).score
+        # Each toggle is judged on its own score. Until 22.12.2026 only the
+        # last one's was read, so NullMove was never checked here.
         for name, setter in setters.items():
             setter(True)
             core.clear_hash()
             got = core.search(b, 5).score
             setter(False)
-        for name, setter in setters.items():
-            setter(was[name])
             if abs(got) >= 29900 and abs(plain) < 29900:
                 invented[name] += 1
+        for name, setter in setters.items():
+            setter(was[name])
     for name, n in invented.items():
         check("%s never invents a mate" % name, n == 0,
               "%d of %d positions" % (n, compared))
