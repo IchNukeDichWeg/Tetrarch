@@ -712,13 +712,18 @@ void tt_make(TtBoard *b, uint32_t m, TtUndo *u)
     if (flag == F_EP) {
         /* The pawn removed sits on the recorded victim square, not the square
          * we move to (§5.2), and the entry belongs to whichever seat pushed --
-         * never to the mover. Seats' target squares can never collide. */
+         * never to the mover. Seats' target squares cannot collide while the
+         * pawns start on rank 2; a FEN4 with a higher pawnsBaseRank can put two
+         * offers on one square, so the entry has to pass ep_offers' tests. */
         for (c = 0; c < 4; c++) {
-            if (b->ep_target[c] == to) {
-                victim_sq = b->ep_victim[c];
-                victim = b->sq[victim_sq];
-                break;
-            }
+            uint8_t v;
+            if (c == mover || !b->alive[c] || b->ep_target[c] != to) continue;
+            v = b->sq[b->ep_victim[c]];
+            if (P.pc_type[v] != PAWN || P.pc_color[v] != c
+                || !is_enemy(b, v, mover)) continue;
+            victim_sq = b->ep_victim[c];
+            victim = v;
+            break;
         }
         /* An en-passant flag with NO live offer is not an en-passant move.
          * The generator only emits F_EP for a square in ep_offers, so this
@@ -1389,7 +1394,9 @@ static void see_gather(const TtBoard *b, SeeState *s, int to, int frm)
             s->kg.ray[s->kg.n++] = (uint8_t)i;
         } else if ((att_class[p] & AC_PAWN) && see_pawn_slot[i] < 4) {
             int c = P.pc_color[p];
-            if (P.pawn_takes[c][0] == -d || P.pawn_takes[c][1] == -d) {
+            /* A piece of no seat (colour 4) attacks nothing and has no row. */
+            if (c < 4 && (P.pawn_takes[c][0] == -d
+                          || P.pawn_takes[c][1] == -d)) {
                 int j = see_pawn_slot[i];
                 s->pw.sq[j] = (int16_t)t;
                 s->pw.tm[j] = (uint8_t)see_team(c);
@@ -3596,8 +3603,11 @@ static int32_t qsearch(TtBoard *b, int32_t alpha, int32_t beta, int ply)
  */
 #define MAX_PV 32
 
+static uint64_t paranoid_key(const TtBoard *b, int root);
+
 int tt_pv(TtBoard *b, uint32_t first, uint32_t *out, int max)
 {
+    int root = b->turn;                    /* the seat this board was searched for */
     uint32_t legal[MAX_MOVES];
     TtUndo undo[MAX_PV];
     uint64_t seen[MAX_PV];
@@ -3618,10 +3628,12 @@ int tt_pv(TtBoard *b, uint32_t first, uint32_t *out, int max)
     if (!tt_table) { if (n) tt_unmake(b, out[0], &undo[0]); return n ? 1 : 0; }
 
     while (n < max) {
-        TtEntry *slot = &tt_table[b->key & tt_mask];
+        /* paranoid stores under its own key, so b->key finds nothing in FFA. */
+        uint64_t probe = b->mode == MODE_FFA ? paranoid_key(b, root) : b->key;
+        TtEntry *slot = &tt_table[probe & tt_mask];
         uint32_t mv = slot->best;
         int repeat = 0;
-        if (slot->key != b->key || !mv) break;
+        if (slot->key != probe || !mv) break;
         for (i = 0; i < n; i++) if (seen[i] == b->key) { repeat = 1; break; }
         if (repeat) break;                 /* a cycle, not a variation */
         k = tt_gen_legal(b, legal);

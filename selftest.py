@@ -1673,6 +1673,32 @@ def test_ffa_multicheck():
           "%d moves scored a multi-check" % forks)
 
 
+def test_ep_shared_square():
+    section("en passant: two offers on one square take the right pawn (5.2)")
+    # Only a FEN4 with a pawnsBaseRank above 2 gets here: Red f5f7 and Blue
+    # e6g6 both skip f6. make() took the first entry that matched, which was
+    # Red's own pawn when Red was the one capturing.
+    b = position({"h1": (RED, KING), "a8": (BLUE, KING), "g14": (YELLOW, KING),
+                  "n7": (GREEN, KING), "f5": (RED, PAWN), "e5": (RED, PAWN),
+                  "e6": (BLUE, PAWN)}, RED, MODE_TEAMS)
+    b.pawn_base_rank = 5
+    for token in ("f5f7", "e6g6", "g14g13", "n7m7"):
+        b.make(fast.find_legal(b, token))
+    move = fast.find_legal(b, "e5f6")
+    check("both offers sit on f6", b.ep[RED] is not None
+          and b.ep[BLUE] is not None and b.ep[RED][0] == b.ep[BLUE][0])
+    red, blue = sq_from_name("f7"), sq_from_name("g6")
+    py = b.copy()
+    undo = py.make(move)
+    check("Python removes Blue's pawn", py.sq[red] and not py.sq[blue])
+    py.unmake(move, undo)
+    check("and puts it back", py == b)
+    if HAVE_C:
+        cb = core.CBoard(b)
+        cb.make(move)
+        check("C removes Blue's pawn", cb.b.sq[red] and not cb.b.sq[blue])
+
+
 def test_ffa_multipv_info():
     section("FFA MultiPV info contract")
     # search_multi's info callback receives a LIST per depth. The FFA deferral used to hand that
@@ -1689,6 +1715,17 @@ def test_ffa_multipv_info():
     check("...and every info callback got a LIST, the multi contract",
           got and all(isinstance(x, list) and len(x) == 1 for x in got),
           repr([type(x).__name__ for x in got[:3]]))
+    if HAVE_C:
+        # The table is keyed per root in FFA; the walk used the Teams key and
+        # never got past the first move.
+        core.clear_hash()
+        line = core.pv(b, core.search(b, 4).best)
+        walk, legal = b.copy(), True
+        for move in line:
+            legal = legal and move in fast.gen_legal(walk)
+            walk.make(move)
+        check("the FFA variation is longer than one move, and playable",
+              len(line) > 1 and legal, " ".join(move_str(m) for m in line))
 
 
 def test_ffa_elimination():
@@ -5096,6 +5133,7 @@ def main():
     run(test_pawn_directions)
     run(test_en_passant)
     run(test_ep_phantom_victim)
+    run(test_ep_shared_square)
     run(test_multi_check)
     run(test_dead_seats)
     run(test_castling)

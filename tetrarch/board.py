@@ -796,13 +796,19 @@ class Board:
         if flag == F_EP:
             # The pawn removed sits on the recorded victim square, which is NOT
             # the square we move to (§5.2), and the entry belongs to whichever
-            # seat pushed -- never to the mover. Seats' target squares can
-            # never collide (Red's lie on rank 3, Blue's on file c, and so on),
-            # so this scan is unambiguous.
+            # seat pushed -- never to the mover. Seats' target squares cannot
+            # collide while the pawns start on rank 2 (Red's lie on rank 3,
+            # Blue's on file c, and so on). A FEN4 with a higher pawnsBaseRank
+            # can put two offers on one square, so the entry has to pass the
+            # same tests as movegen.ep_offers.
             for c in range(4):
                 e = self.ep[c]
-                if e is not None and e[0] == to:
-                    victim_sq, victim = e[1], self.sq[e[1]]
+                if c == mover or not self.alive[c] or e is None or e[0] != to:
+                    continue
+                v = self.sq[e[1]]
+                if v and PC_TYPE[v] == PAWN and PC_COLOR[v] == c \
+                        and self.is_enemy(v, mover):
+                    victim_sq, victim = e[1], v
                     break
             if victim_sq < 0:
                 raise ValueError("en-passant move %s with no matching offer"
