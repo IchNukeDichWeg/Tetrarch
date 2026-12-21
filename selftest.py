@@ -572,6 +572,15 @@ def _ep_phantom_board(victim_colour):
     return b
 
 
+EP_DEAD_OWNER = (
+    "R-0,1,0,0-0,0,0,1-0,0,0,1-32,14,12,6-5-{'enPassant':('','c4:d4','','')}-"
+    "4,yR,yB,yK,1,yB,5/3,yP,2,yP,3,yR,3/4,yP,4,yP,yP,3/"
+    "dbR,1,dbP,yN,2,yN,yP,1,yP,2,gP,gR/dbN,1,dbK,dbP,1,yP,5,gP,2/"
+    "5,dbP,5,gP,1,gB/3,dbP,3,gQ,3,gP,1,gK/1,dbP,dbP,9,gP,1/dbB,10,gP,2/"
+    "1,dbP,3,rQ,3,rN,gP,3/dbR,2,dbP,1,rP,1,rP,2,rP,1,gP,gR/"
+    "3,rP,5,rP,4/3,rR,rP,1,rP,7/4,rN,rB,1,rK,2,gB,3")
+
+
 def test_ep_phantom_victim():
     section("en passant: the victim must be the offer's own pawn (5)")
     # An offer dies only when its owner moves again or when it is taken, so a
@@ -598,6 +607,19 @@ def test_ep_phantom_victim():
         got = eps(_ep_phantom_board(impostor))
         check_all("refused: %s" % label,
                   [(k, v == []) for k, v in got.items()])
+
+    # An eliminated seat never moves again, so nothing cleared its offer and
+    # every other seat could take it for the rest of the game. From a real FFA
+    # game: Blue double-pushed to d4, was mated, and Red then played d3c4.
+    dead = Board.from_fen4(EP_DEAD_OWNER, MODE_FFA)
+    check("the dead-owner position still records Blue's offer",
+          not dead.alive[BLUE] and dead.ep[BLUE] is not None)
+    check_all("refused: the offer of an eliminated seat",
+              [(k, v == []) for k, v in eps(dead).items()])
+    dead.alive[BLUE] = True
+    dead.recompute_key()
+    check_all("and the same offer stands while its owner is alive",
+              [(k, v == ["d3c4"]) for k, v in eps(dead).items()])
 
 
 def test_multi_check():

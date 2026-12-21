@@ -167,7 +167,7 @@ def _cache_chunk(job):
     whatever --cache-workers is set to."""
     lines, augment = job
     feats, extras, cps, results, games = [], [], [], [], []
-    skipped = 0
+    skipped = cut = 0
     for game_id, line in enumerate(lines):
         # A line that does not read is skipped and counted, never fatal. A
         # hard-killed gen_data run leaves a fragment as its last line -- the
@@ -211,7 +211,10 @@ def _cache_chunk(job):
                 games.append(game_id)
             move = gen.find_legal(board, token)
             if move is None:
-                break                          # corrupt line; drop the rest
+                # A corrupt line, or a game from before a rules fix. Drop the
+                # rest of the game and count it.
+                cut += 1
+                break
             board.make(move)
             # The move list does not encode eliminations, so a replay that
             # only makes moves drifts off the recorded game at the first mate
@@ -224,7 +227,7 @@ def _cache_chunk(job):
             np.asarray(cps, dtype=np.float32),
             np.asarray(results, dtype=np.float32),
             np.asarray(games, dtype=np.int32),
-            len(lines), skipped)
+            len(lines), skipped, cut)
 
 
 #: Games per work unit, capped so every worker gets several blocks -- a fixed
@@ -303,6 +306,11 @@ def build_cache(data_path, cache_path, limit=None, augment=False, quiet=False,
     if skipped:
         print("  skipped %d unreadable line%s of %d -- a truncated or "
               "corrupt record" % (skipped, "" if skipped == 1 else "s", games),
+              file=sys.stderr, flush=True)
+    cut = sum(p[7] for p in parts)
+    if cut:
+        print("  cut short %d of %d games at a move that is not legal here -- "
+              "played before a rules fix, or corrupt" % (cut, games),
               file=sys.stderr, flush=True)
     if not parts or not sum(len(p[2]) for p in parts):
         raise ValueError("%s holds no readable positions" % data_path)

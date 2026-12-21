@@ -427,7 +427,9 @@ static int ep_offers(const TtBoard *b, int me, int *targets, int *victims)
     for (owner = 0; owner < 4; owner++) {
         int target, victim_sq;
         uint8_t victim, occupant;
-        if (owner == me || b->ep_target[owner] < 0) continue;
+        /* An eliminated seat's offer is over: it ends when its owner is to
+         * move again, and that is the moment ffa_eliminate runs. */
+        if (owner == me || !b->alive[owner] || b->ep_target[owner] < 0) continue;
         target = b->ep_target[owner];
         victim_sq = b->ep_victim[owner];
         victim = b->sq[victim_sq];

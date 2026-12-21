@@ -325,6 +325,11 @@ opportunity ends when *X* is to move again.
 > gets a turn, so a naive "decrement a counter each ply" model is wrong; key off the
 > owning seat's next move, exactly as both reference engines do. All four entries are
 > Zobrist-hashed.
+>
+> **An eliminated seat has no next move**, so the entry alone would stay open for the
+> rest of an FFA game. The generators therefore ignore the offer of a seat that is not
+> alive. A seat is eliminated when it is to move, which is when its offer ends anyway.
+> **ASSUMPTION:** a seat that resigns out of turn loses its offer at once too.
 
 ### 5.2 Geometry -- two squares, not one
 

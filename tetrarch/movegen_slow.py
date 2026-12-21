@@ -152,7 +152,8 @@ def ep_offers(b, me):
     out = {}
     for owner in range(4):
         entry = b.ep[owner]
-        if entry is None or owner == me:
+        # An eliminated seat's offer ended when its turn came round (§5.1).
+        if entry is None or owner == me or not b.alive[owner]:
             continue
         target, victim_sq = entry
         victim = b.sq[victim_sq]
