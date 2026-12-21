@@ -287,7 +287,11 @@ def search_multi(board, limits, lines=1, info=None, repetitions=()):
             if child.aborted:
                 aborted = True
                 break
-            scored.append((-child.score, move, child.best))
+            # The child was its own root, so its mate distance lacks `move`.
+            score = -child.score
+            if abs(score) >= MATE_SCORE - 100:
+                score -= 1 if score > 0 else -1
+            scored.append((score, move, child.best))
             if budget is not None and \
                     (time.perf_counter() - started) * 1000.0 >= budget:
                 aborted = True

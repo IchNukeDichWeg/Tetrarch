@@ -1728,6 +1728,45 @@ def test_ffa_multipv_info():
               len(line) > 1 and legal, " ".join(move_str(m) for m in line))
 
 
+#: Teams, Blue to move and mating in 2.
+MULTIPV_MATE = (
+    "B-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-3,yR,1,yB,yK,yQ,1,yN,yR,3/"
+    "4,yP,yP,yP,yP,yP,1,yP,3/14/bR,bP,1,yP,5,yP,2,gP,gR/1,bP,2,yN,7,gP,gN/"
+    "2,bN,bP,8,gP,gB/bK,bB,bP,6,rQ,2,gP,1/bQ,bP,1,yB,7,gP,1,gK/2,bP,9,gP,gB/"
+    "bN,bB,bP,6,rP,2,gP,gN/bR,bP,8,rP,1,gP,gR/7,rP,6/3,rP,rP,gQ,rP,1,rP,5/"
+    "3,rR,rN,rB,1,rK,rB,rN,rR,3")
+
+#: Teams, Green to move and mating at once.
+MATE_IN_ONE = (
+    "G-0,0,0,0-0,0,0,0-1,1,0,0-0,0,0,0-1-7,yK,yR,5/3,yP,1,yR,yP,yN,1,yP,yP,3/"
+    "5,yP,2,yP,5/3,bP,yP,yN,6,gP,gR/bN,yB,10,gP,1/1,bP,6,rQ,1,gP,gN,2/"
+    "bK,2,bP,6,gP,2,gK/3,bP,1,rN,8/bB,bP,8,gB,gB,gP,1/1,bP,bR,7,gP,2,gN/"
+    "bR,1,bP,bN,6,rP,1,gP,gR/4,bB,rP,3,rR,4/3,rP,rP,1,rP,1,rP,5/"
+    "3,rR,1,rB,1,rK,bQ,rN,4")
+
+
+def test_multipv_mate():
+    section("Teams MultiPV counts a mate from the root")
+    # Each line is searched from the position after its first move, so a mate
+    # came out one move short, and a mate in 1 as "mate 0".
+    if not HAVE_C:
+        return
+    from tetrarch.search import search, search_multi, Limits, MATE_SCORE
+    b = Board.from_fen4(MULTIPV_MATE, MODE_TEAMS)
+    core.clear_hash()
+    one = search(b, Limits(depth=4))
+    core.clear_hash()
+    many = search_multi(b, Limits(depth=4), 3)
+    check("one line and three lines report the same mate",
+          one.score == many[0].score == MATE_SCORE - 3,
+          "%d and %d" % (one.score, many[0].score))
+    core.clear_hash()
+    many = search_multi(Board.from_fen4(MATE_IN_ONE, MODE_TEAMS),
+                        Limits(depth=2), 3)
+    check("a mate in 1 is one ply away, not none",
+          many[0].score == MATE_SCORE - 1, str(many[0].score))
+
+
 def test_ffa_elimination():
     section("FFA elimination (7, 8.2)")
 
@@ -5146,6 +5185,7 @@ def main():
     run(test_search_toggles)
     run(test_ffa_points)
     run(test_ffa_multipv_info)
+    run(test_multipv_mate)
     run(test_ffa_elimination)
     run(test_game_endings)
     run(test_ffa_points_toggles, args.workers)
