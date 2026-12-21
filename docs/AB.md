@@ -126,8 +126,8 @@ Time        5h35m57s, 0.50 games/s
 
 No crashes or illegal moves in the log. ffa_rank_cp is still fitted to net-ffa1; if
 net-ffa2's scale differs, the points toggles read it slightly wrong, which can only cost
-net-ffa2. `nets/bundle.txt` still loads net-ffa1 for FFA; the switch belongs to the next
-release.
+net-ffa2. `nets/bundle.txt` loads net-ffa2 for FFA since the commit after this one. The
+games cover all five setups (1,932 to 2,064 each).
 
 ### FFAPointsGoal and FFARepPoints -- CONFIRMED together, default on
 

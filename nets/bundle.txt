@@ -28,30 +28,23 @@ teams by      net-v7.nnue
 teams byg     net-v7.nnue
 teams rg      net-v7.nnue
 
-# FFA plays net-ffa1, which is the first net trained on FFA self-play. Against
-# the hand eval it was playing before, on a 20,000-position FFA book:
+# FFA plays net-ffa2, the first FFA net trained on games scored on points
+# (99,979 self-play games at 7,500 nodes, net-ffa1 as teacher). Against
+# net-ffa1 on the 20,000-position FFA book, both with the points toggles on
+# (docs/AB.md "FFA generation 2"):
 #
-#     fixed nodes 20,000   +67.35 +/- 10.38   2,500 games
-#     fixed time 200ms     +18.30 +/- 14.88   1,571 games
+#     fixed nodes 20,000   +125.58 +/- 11.66   2,000 games
+#     fixed time 100ms     +106.78 +/- 5.32   10,000 games, all five setups
 #
-# That screen alone was NOT a confirm: fixed time is the instrument that
-# decides and 1.23 sigma does not clear it. It was bundled anyway because the
-# bundle is dispatch, not a claim. The confirm came after, and is what v8
-# shipped on (CHANGELOG.md, docs/AB.md "FFA generation 1"):
-#
-#     fixed time 100ms     +106.05 +/- 5.55   10,000 games, all five setups
-#
-# It was trained on `classic` self-play alone, which is exactly the mistake the
-# Teams half of this file records for net-v5. It does not repeat it. Split by
-# setup at fixed nodes: classic +89.71, rg +83.61, modern +65.22, by +60.36,
-# byg +36.88, all +/- ~23. Weakest where it never trained, positive everywhere.
-# At fixed time all five are positive too, none individually significant.
+# net-ffa1 before it was the first net trained on FFA self-play, +106.05
+# +/- 5.55 over the hand eval at fixed time (docs/AB.md "FFA generation 1"),
+# but on survival-first labels: it learned to outlast, not to score.
 #
 # Do NOT let FFA fall back to the default net if these lines are removed: the
 # default is a Teams net, net-v5 screened at -124.50 +/- 49.31 in FFA, and
 # uci.py drops to the hand eval and says so rather than pretending otherwise.
-ffa classic net-ffa1.nnue
-ffa modern  net-ffa1.nnue
-ffa by      net-ffa1.nnue
-ffa byg     net-ffa1.nnue
-ffa rg      net-ffa1.nnue
+ffa classic net-ffa2.nnue
+ffa modern  net-ffa2.nnue
+ffa by      net-ffa2.nnue
+ffa byg     net-ffa2.nnue
+ffa rg      net-ffa2.nnue
