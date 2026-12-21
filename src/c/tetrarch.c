@@ -2986,10 +2986,13 @@ void tt_set_lmr_params(int min_depth, int min_move)
  *   Dist: 96, 6, 437, 36, 968, 33, 683, 16, 225
  * Mean depth at the instrument went 4.25 -> 5.25, a full extra ply.
  *
- * The guard that matters: never prune before at least one legal move has been
- * found. Pruning every move at a node would leave `legal` at zero and the node
- * would report checkmate -- inventing a mate that is not there, which is far
- * worse than searching too much.
+ * Two guards. Never prune before a legal move has been found: `legal` at zero
+ * reads as checkmate. And never prune while every move tried so far loses to a
+ * mate: the quiet move that parries it can sit in the pruned tail, and the node
+ * would then return a mate that is not there. Only the first guard existed
+ * until 22.12.2026, and 33 of 468 mate scores were false over 6,000 Teams
+ * positions at 20,000 nodes (11 of 136 at 200,000 -- iterative deepening stops
+ * on a mate score, so a larger budget did not help). With both, 0 of 430.
  */
 static int use_lmp = 1;
 static int lmp_max_depth = 3;
@@ -3807,10 +3810,11 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         is_capture_before = is_capture(b, moves[i]);
         if (is_capture_before || MV_PROMO(moves[i])) louds_seen++;
 
-        /* Drop the quiet tail without even making the move. `legal >= 1` is
-         * not an optimisation: without it a node could prune every move and
-         * then claim checkmate. */
+        /* Drop the quiet tail without even making the move. `legal >= 1` and
+         * the test on `best` are not optimisations: without them a node could
+         * claim a mate that a pruned move avoids (see use_lmp). */
         if (use_lmp && legal >= 1 && depth <= lmp_max_depth && !in_chk
+            && best > -(MATE_SCORE - MAX_DEPTH)
             && !is_capture_before && !MV_PROMO(moves[i])
             && quiets >= lmp_base + depth * depth) {
             lmp_on = 1;
@@ -4375,9 +4379,13 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         if (!quiet) louds_seen++;
         /* The same guard as the Teams LMP, and here it matters more: a node
          * that pruned every move would read as having no legal move, and in
-         * FFA that does not claim a mate, it ELIMINATES the seat. */
+         * FFA that does not claim a mate, it ELIMINATES the seat. The test on
+         * `best` is the Teams one for both signs: root being mated, or root's
+         * opponents being swept, must not rest on a pruned tail. */
         if (use_ffa_lmp && quiet && legal >= 1 && depth <= lmp_max_depth
-            && !in_chk && quiets >= lmp_base + depth * depth) {
+            && !in_chk && quiets >= lmp_base + depth * depth
+            && (maximising ? best > -(MATE_SCORE - MAX_DEPTH)
+                           : best < MATE_SCORE - MAX_DEPTH)) {
             lmp_on = 1;
             continue;
         }

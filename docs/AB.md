@@ -1339,7 +1339,26 @@ than LMR's gain (3.73 → 4.25) on the same measurement.
 **It is a hard prune**, so it can miss things. Over 84 comparable positions it
 missed a mate the full search finds 3 times, and **invented one 0 times** -- the
 `legal >= 1` guard is what prevents a node pruning every move and then claiming
-checkmate. selftest pins the never-invents property.
+checkmate.
+
+**Corrected 22.12.2026: that guard was not enough, and LMP did invent mates.** If
+every move tried so far loses to a mate, the quiet move that parries it can be in
+the pruned tail, and the node returns the mate anyway. Iterative deepening stops on
+a mate score, so more nodes did not repair it. Positions from real games, each mate
+score checked again with all pruning off:
+
+| Mode, nodes | Guard | Positions | Mate scores | False |
+|---|---|---:|---:|---:|
+| Teams, 20,000 | old | 6,000 | 468 | **33** |
+| Teams, 200,000 | old | 1,500 | 136 | **11** |
+| FFA, 20,000 | old | 4,000 | 96 | **2** |
+| Teams, 20,000 | new | 6,000 | 430 | 0 |
+| Teams, 200,000 | new | 1,500 | 126 | 0 |
+
+LMP now also waits for a move that does not lose to a mate, in both modes. The bench
+goes from 146,019 to 147,111. A screen against the old guard (Teams, classic, 20,000
+nodes, net-v5, 2,000 games, seed 41) gave +6.78 ± 14.85, which rules out a disaster
+and nothing else. There is no fixed-time run yet.
 
 | | |
 |---|---|

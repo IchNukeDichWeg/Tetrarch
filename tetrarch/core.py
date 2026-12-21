@@ -560,8 +560,8 @@ def set_lmp(on):
     """Late move pruning. CONFIRMED +36.09 +/- 6.69, default on (docs/AB.md).
 
     A hard prune: it drops moves outright, so it can miss a mate the full
-    search finds. It never invents one -- pruning requires a legal move to
-    already have been found.
+    search finds. It must not invent one, so a node prunes only once it has a
+    legal move that does not lose to a mate.
     """
     load().tt_set_lmp(1 if on else 0)
 

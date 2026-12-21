@@ -2061,14 +2061,16 @@ def test_ffa_points_toggles(workers):
 
 
 #: bench.py's per-position node counts with the default net and the default
-#: toggles -- the signature every bit-exact commit quotes (146,019). Pinned
+#: toggles -- the signature every bit-exact commit quotes (147,111). Pinned
 #: here so a dormant toggle that leaks into the default path fails the gate
 #: rather than a reviewer's arithmetic. Was 597,933 (49806 / 189492 / 111487)
 #: until SEE stopped letting a recapturing king be taken for free, then
 #: 601,860 until FFALMP went default on (classic-24ply-ffa 190997 -> 14060),
 #: then 424,923 until FFALMR did (14060 -> 3699), then 414,562 until RFP did
-#: (every Teams position), then 178,350 until NullMove did.
-BENCH_PINS = [28786, 55988, 44674, 3699, 12872]
+#: (every Teams position), then 178,350 until NullMove did, then 146,019
+#: until LMP stopped pruning at nodes where every move so far loses to a mate
+#: (modern-16ply 44674 -> 45766).
+BENCH_PINS = [28786, 55988, 45766, 3699, 12872]
 
 #: The pruning toggles built after the bench was pinned, each with the default
 #: its A/B gave it. (name, setter, getter, which bench positions it must move:
@@ -2082,6 +2084,21 @@ SEARCH_TOGGLES = (
     # CONFIRMED at fixed nodes and movetime 100 (docs/AB.md).
     ("FFALMR", core.set_ffa_lmr, core.ffa_lmr_enabled, "ffa", True),
     ("FFALMP", core.set_ffa_lmp, core.ffa_lmp_enabled, "ffa", True),
+)
+
+
+#: Teams positions where LMP used to return a mate that is not on the board
+#: (net-v5, the depth where it showed): the parrying quiet sat in the pruned
+#: tail. Both came from real games.
+LMP_FALSE_MATES = (
+    (4, "Y-0,0,0,0-0,0,0,0-0,0,0,0-0,0,0,0-0-6,yR,1,yK,yN,4/5,yP,2,yP,5/"
+        "3,bP,10/10,yR,1,gP,1/1,bK,7,yP,4/9,gP,4/4,bP,7,gP,gR/10,gP,2,gK/"
+        "10,rB,3/11,gN,gP,1/3,gR,10/4,rP,2,rP,6/5,rP,rP,2,rP,4/"
+        "4,rR,1,rK,3,rR,3"),
+    (3, "B-0,0,0,0-0,0,0,0-0,0,0,0-0,0,0,0-1-3,yR,yN,yB,yK,2,yN,yR,3/"
+        "8,yP,1,yP,3/6,yP,yP,6/bR,1,bP,yP,yP,7,gP,1/3,bP,7,gP,2/bB,bP,10,gP,1/"
+        "yQ,bK,1,bP,9,gR/1,yB,bP,bN,6,gP,2,gK/1,rR,9,gB,gP,1/2,bP,8,gP,gP,gR/"
+        "6,rP,1,gN,rP,gN,3/14/3,rP,2,rK,rP,rP,1,rP,3/8,rB,5"),
 )
 
 
@@ -2130,6 +2147,15 @@ def test_search_toggles():
                   not moved_other)
             check("%s back at its default restores the signature" % name,
                   back == BENCH_PINS, str(back))
+        false = []
+        for depth, fen in LMP_FALSE_MATES:
+            b = Board.from_fen4(fen, MODE_TEAMS)
+            core.clear_hash()
+            score = core.search(b, depth).score
+            if abs(score) >= 29900:
+                false.append((depth, score))
+        check("LMP does not return a mate that a pruned move avoids",
+              not false, str(false))
     finally:
         core.unload_net()
 
