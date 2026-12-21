@@ -85,6 +85,33 @@ through the same aliased pairing and has not been re-run.
 
 ## Results
 
+### ffa_rank_cp refit to net-ffa3 -- KEPT-ON-NULL, +1.56 +/- 2.13 at 20,000 nodes
+
+The fit from the net-ffa2 entry below, run again with net-ffa3:
+
+| Half-wins | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| net-ffa2 table | -950 | -630 | -425 | -230 | 750 |
+| net-ffa3, v10 games (38,236 positions) | -- | -590 | -315 | -54 | 669 |
+| net-ffa3, its confirm games (34,300 positions) | -- | -533 | -325 | -66 | 515 |
+| **net-ffa3 table** | **-880** | **-560** | **-320** | **-60** | **590** |
+
+Half-wins 2-5 are the mean of the two samples, rounded. Half-win 1 is out of range
+again and keeps the old gap below half-win 2. The A/B ran the old table as engine B,
+both on net-ffa3:
+
+```
+Instrument  fixed nodes 20,000, book-ffa20k, seed 15, 96 workers, EPYC 7R32, 21.12.2026
+Elo         +1.56 +/- 2.13   (500 complete rotations)
+Games       2,000   score 1,004.50 (50.2%)
+Dist        0, 0, 0, 1, 2, 18, 446, 27, 6, 0, 0, 0, 0
+Placed      499 / 516 / 486 / 499 (1st/2nd/3rd/4th)
+Points      A 42.6, B 42.3 mean per seat
+```
+
+446 of 500 rotations split exactly even. The table is kept because it matches the
+bundled net. It has no fixed-time run of its own.
+
 ### FFA generation 3 -- net-ffa3, CONFIRMED +45.25 +/- 5.10 at fixed time
 
 The generation 2 recipe again, with net-ffa2 as teacher and three times the games.
@@ -124,7 +151,7 @@ Time        1h09m11s, 2.41 games/s
 ```
 
 No crashes or illegal moves in the logs. Both sides used the ffa_rank_cp table fitted to
-net-ffa2, so a refit to net-ffa3 is owed. `nets/bundle.txt` loads net-ffa3 for FFA
+net-ffa2, which was refitted afterwards (entry above). `nets/bundle.txt` loads net-ffa3 for FFA
 since the commit after this one. The run is `scripts/ffa3-box.sh`.
 
 ### ffa_rank_cp refit to net-ffa2 -- KEPT-ON-NULL, +0.12 +/- 4.34 at fixed time

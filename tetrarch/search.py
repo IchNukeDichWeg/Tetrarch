@@ -403,7 +403,7 @@ def reference_score(board, depth, ply=0):
 
 
 #: ffa_rank_cp in src/c/tetrarch.c, where it is explained.
-FFA_RANK_CP = (-2500, -950, -630, -425, -230, 750, 2500)
+FFA_RANK_CP = (-2500, -880, -560, -320, -60, 590, 2500)
 
 
 def _ffa_final(board, root, ply):
