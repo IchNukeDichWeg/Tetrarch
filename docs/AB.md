@@ -85,7 +85,7 @@ through the same aliased pairing and has not been re-run.
 
 ## Results
 
-### ffa_rank_cp refit to net-ffa2 -- SCREEN +3.59 +/- 2.45, fixed time OWED
+### ffa_rank_cp refit to net-ffa2 -- KEPT-ON-NULL, +0.12 +/- 4.34 at fixed time
 
 `ffa_rank_cp` turns a final points standing into centipawns for FFAPointsGoal
 and FFARepPoints. It was fitted to net-ffa1. The same fit with net-ffa2 (the
@@ -117,7 +117,24 @@ Points      A 41.7, B 41.3 mean per seat
 
 419 of 500 rotations split exactly even: the table only matters where the search
 reaches a finished game or a repetition. Committed on the screen because the old
-table is known to be wrong for net-ffa2; the fixed-time run is owed.
+table is known to be wrong for net-ffa2.
+
+Fixed time, same pairing (old table as engine B from a frozen copy of 3b1ccbe):
+
+```
+Instrument  movetime 100, hash 16, book-ffa20k, seed 12, 9 workers, M5 Pro, 21.12.2026, tree 377e9d2
+Elo         +0.12 +/- 4.34   (2500 complete rotations)
+Games       10,000   score 5,001.67 (50.0%)
+Dist        6, 17, 58, 164, 296, 423, 586, 400, 316, 146, 68, 15, 5
+Placed      2,441 / 2,655 / 2,377 / 2,527 (1st/2nd/3rd/4th)
+Points      A 43.9, B 43.9 mean per seat
+Ended       claim 54.78%, last seat 36.34%, threefold 3.53%, adjudicated 5.35%
+Time        6h15m06s, 0.44 g/s
+```
+
+No measurable effect at fixed time; the screen's +3.59 did not hold. The new
+table stays because it matches the net that is bundled, and the run rules out
+harm larger than about 4 Elo.
 
 ### FFA generation 2 -- net-ffa2, CONFIRMED +106.78 +/- 5.32 at fixed time
 

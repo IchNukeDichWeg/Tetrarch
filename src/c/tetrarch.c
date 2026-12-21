@@ -4173,7 +4173,8 @@ int tt_get_ffa_rep_points(void) { return use_ffa_rep_points; }
  * lie outside what the net says. net-ffa1's table, from the same method, was
  * {-2500, -1200, -870, -650, -480, 1000, 2500}: net-ffa2 reads the same
  * standing about 210 cp higher. The refit measured +3.59 +/- 2.45 over 2,000
- * games at 20,000 nodes (docs/AB.md).
+ * games at 20,000 nodes and +0.12 +/- 4.34 over 10,000 at movetime 100
+ * (docs/AB.md): kept because it matches the bundled net, not for strength.
  * ponytail: fitted to net-ffa2; refit when the FFA net changes. The hand
  * evaluation's level is about -8600, so without a net every one of these reads
  * as good. FFAPointsGoal uses them there too: +5.10 +/- 4.82 over 1,000 games
