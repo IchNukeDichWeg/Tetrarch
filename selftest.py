@@ -3647,6 +3647,47 @@ def test_ffa_data():
         check("a file mixing the two modes is refused", "mixes" in str(exc),
               str(exc))
 
+    # A game that is there twice counts once: the split holds out whole games,
+    # and a copy put 78% of generation 9's held-out games into training too.
+    with open(scratch, "w") as fh:
+        for r in (records[0], records[1], records[0]):
+            fh.write(json.dumps(r) + "\n")
+    built = train_mod.build_cache(scratch, cache, quiet=True, workers=1)
+    check("a repeated game is cached once",
+          len(set(built["game"].tolist())) == 2
+          and len(built["cp"]) == sum(len(r["scores"]) for r in records[:2]),
+          "%d games" % len(set(built["game"].tolist())))
+
+    # The copies came from a book run longer than its book.
+    import subprocess
+    root = os.path.dirname(os.path.abspath(__file__))
+    book = os.path.join(SCRATCH, "tetrarch_short_book.txt")
+    out = os.path.join(SCRATCH, "tetrarch_short_book.jsonl")
+    with open(book, "w") as fh:
+        fh.write("# mode teams\n")
+        for setup in SETUPS[:3]:
+            fh.write("%s %s\n" % (setup, start_board(setup, MODE_TEAMS)
+                                  .to_fen4().replace("\n", "")))
+
+    def book_run(*extra):
+        if os.path.exists(out):
+            os.remove(out)
+        run = subprocess.run([sys.executable, "gen_data.py", "--book", book,
+                              "--nodes", "20", "--quiet", "--out", out]
+                             + list(extra), cwd=root, capture_output=True,
+                             text=True, timeout=120)
+        return run.returncode, (open(out).read().splitlines()
+                                if os.path.exists(out) else [])
+
+    refused, _ = book_run("6")
+    code, tail = book_run("2", "--book-start", "1")
+    want = [start_board(s, MODE_TEAMS).to_fen4().replace("\n", "")
+            for s in SETUPS[1:3]]
+    check("a book run longer than its book is refused",
+          refused == 2 and code == 0
+          and [json.loads(t)["fen4"].replace("\n", "") for t in tail] == want,
+          "exit %d; then exit %d, %d games" % (refused, code, len(tail)))
+
     # A truncated final line -- what a hard-killed gen_data run leaves, and
     # what --resume exists for -- reached json.loads inside the cache worker
     # unguarded and took the whole build down. It is skipped and counted.

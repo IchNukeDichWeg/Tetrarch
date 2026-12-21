@@ -777,7 +777,7 @@ accumulator work (+63.37 +/- 4.68) was about. Read 0.5 ns as "the evaluation
 does not re-derive the accumulator", not as "accumulators are free".
 
 
-### Epoch counts: Teams and FFA want opposite things
+### Epoch counts: FFA overfits early, Teams is unknown
 
 Held-out loss only, no games. Both come from the generation-9 and FFA
 generation-1 caches on one GPU session, and neither needs an A/B to be read.
@@ -800,14 +800,18 @@ for both, and for `nets/ffa_f40s1/net-epoch01.nnue`. Thirty-nine epochs of GPU
 time produced a file that already existed. The 8-vs-40 comparison is not close
 in FFA; it is void, because there is nothing to compare.
 
-**Teams is the opposite: 8 epochs is too FEW.** All three Teams runs picked
-**epoch 8 of 8** -- still improving when the run ended. The 40-epoch Teams arm
-never ran, and it is now the interesting one.
+**CORRECTED (22.12.2026): the Teams epoch count is not known.** This paragraph
+said that 8 epochs is too few for Teams, because all three Teams runs picked
+epoch 8 of 8. That came from copies in the data. `gen_data.py --book` started
+the book again when the games ran past its end, and a book game has nothing
+random in it, so `games_v9.jsonl` holds 250,000 lines and **150,000 distinct
+games**. 3,893 of the 5,000 held-out games (78%) were in the training part too.
 
-Why they differ is not measured, but the asymmetry has an obvious suspect: FFA
-gets no perspective augmentation, so 50,000 games yield 13.5M rows where a
-Teams generation of the same size yields four times that. Fewer rows, more
-passes over them, faster overfit.
+On the held-out games without a copy, scored on the rows of the side to move,
+the best epochs of the three lambda runs are 1, 6 and 6, and the curves are
+nearly flat. That supports neither more epochs nor fewer. It needs a training
+run without the copies. `train.py` now leaves copies out, and `gen_data.py`
+refuses a book run that is longer than its book. The FFA data has no copies.
 
 **Held-out loss does not compare ACROSS lambda.** Different blends are
 different targets, so f085's 0.00570 and f07's 0.00812 are not on one scale.
@@ -834,6 +838,11 @@ rather than losing an hour of games to a limit nobody checked.
 | Elo vs net-v5 | **-14.46 +/- 6.33** | **-31.77 +/- 6.40** |
 | Games | 10,000 | 10,000 |
 | Dist | 142, 29, 579, 109, 938, 110, 475, 26, 92 | 171, 26, 682, 79, 960, 52, 434, 11, 85 |
+
+**CORRECTED (22.12.2026):** the file has 250,000 lines but 150,000 distinct
+games, and 125,000 of those are generation 7's (see the epoch counts above). The
+match results stand for the nets that were played. A Teams net from 250,000
+different games has not been trained yet.
 
 The same 250,000 games the original net v9 was trained on, retrained with the
 two bugs that were live through all five failed generations now fixed: the

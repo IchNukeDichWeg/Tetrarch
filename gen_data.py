@@ -213,7 +213,7 @@ def jobs(start, count, args):
     for i in range(start, start + count):
         yield (i, args.seed * 1000003 + i, setup_for(i, args.setup),
                args.opening_plies, args.nodes, args.depth,
-               BOOK[i % len(BOOK)] if BOOK else None,
+               BOOK[args.book_start + i] if BOOK else None,
                MODE_FFA if args.mode == "ffa" else MODE_TEAMS)
 
 
@@ -322,7 +322,11 @@ def main():
                          "accident")
     ap.add_argument("--book", metavar="PATH",
                     help="opening positions from book.py instead of random "
-                         "plies; --setup and --opening-plies are then unused")
+                         "plies; --setup, --opening-plies and --seed are then "
+                         "unused, and each position is played once")
+    ap.add_argument("--book-start", type=int, default=0, metavar="N",
+                    help="first book position to play (default 0). A second "
+                         "run on the same book starts where the first ended")
     ap.add_argument("--opening-plies", type=int, default=10)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--net", metavar="PATH",
@@ -368,6 +372,13 @@ def main():
                   % (args.book, book_mode, args.mode), file=sys.stderr)
             return 1
         BOOK = book_mod.load(args.book)
+        # A book game has nothing random in it: fixed nodes, a cleared table
+        # and the opening. Past the end of the book the same games came again.
+        # 100,000 of the 250,000 lines of generation 9 are such copies.
+        if args.book_start < 0 or args.book_start + args.games > len(BOOK):
+            ap.error("%s holds %d positions, and each gives one game: "
+                     "--book-start %d with %d games does not fit"
+                     % (args.book, len(BOOK), args.book_start, args.games))
 
     nproc = (os.cpu_count() or 1) if args.workers == 0 else max(1, args.workers)
     print("%d games (%d remaining) | %s %s | nodes %d depth %d | eval %s"

@@ -249,18 +249,33 @@ def build_cache(data_path, cache_path, limit=None, augment=False, quiet=False,
     with open(data_path) as fh:
         lines = [line for _, line in zip(range(limit), fh)] if limit \
             else fh.readlines()
-    games = len(lines)
 
     # Refuse a mixed file rather than train on one. The two modes label
     # differently -- a scalar team result against a per-seat vector, a
     # negatable score against a paranoid one -- so a cache built from both is
     # not merely worse, it is meaningless, and nothing downstream would say so.
-    modes = set()
+    #
+    # A game that is in the file twice is kept once. The split below holds out
+    # whole games, so a copy puts a held-out game into training: in generation
+    # 9 that was 78% of them, and the held-out loss measured memory.
+    modes, seen, kept = set(), set(), []
     for line in lines:
         try:
-            modes.add(json.loads(line).get("mode") or "teams")
-        except ValueError:
+            record = json.loads(line)
+            modes.add(record.get("mode") or "teams")
+            game_key = (record["fen4"], record["moves"])
+        except (ValueError, KeyError, TypeError, AttributeError):
+            kept.append(line)              # counted as unreadable below
             continue
+        if game_key not in seen:
+            seen.add(game_key)
+            kept.append(line)
+    if len(kept) < len(lines):
+        print("  left out %d of %d games: copies of a game already in %s"
+              % (len(lines) - len(kept), len(lines), data_path),
+              file=sys.stderr, flush=True)
+    lines, games = kept, len(kept)
+    del seen, kept
     if len(modes) > 1:
         raise ValueError("%s mixes %s games; the two modes cannot be trained "
                          "together" % (data_path, " and ".join(sorted(modes))))
