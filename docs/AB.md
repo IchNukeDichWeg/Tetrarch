@@ -85,6 +85,35 @@ through the same aliased pairing and has not been re-run.
 
 ## Results
 
+### v11 candidate against v10 in FFA -- CONFIRMED +166.33 +/- 5.82 at fixed time
+
+Everything FFA has gained since v10, in one match: FFAPointsGoal and FFARepPoints,
+net-ffa3 in place of net-ffa1, and the ffa_rank_cp refit. Engine B is the v10 tag, built
+in its own clone, and each side plays its own `nets/bundle.txt`.
+
+```
+Instrument  movetime 100, hash 16, book-ffa20k, seed 16, 48 workers, EPYC 7R32, 21.12.2026, tree 2ae14f5
+Elo         +166.33 +/- 5.82   (2500 complete rotations)
+Games       10,000   score 7,226.17 (72.3%)
+Dist        0, 0, 6, 17, 53, 101, 203, 308, 442, 430, 426, 310, 204
+Placed      5,354 / 2,015 / 1,581 / 1,050 (1st/2nd/3rd/4th)
+Points      A 51.9, B 37.0 mean per seat
+Ended       claim 54.02%, last seat 26.73%, threefold 17.82%, adjudicated 1.43%
+Time        57m18s, 2.91 games/s
+```
+
+| setup | games | score |
+|---|---|---|
+| classic | 1,980 | 72.2% |
+| modern | 2,084 | 73.3% |
+| by | 2,028 | 71.2% |
+| byg | 1,940 | 72.0% |
+| rg | 1,968 | 72.5% |
+
+The match is scored on points, with the threefold and 21-point claim endings that were
+added after v10. v10 does not know those rules, so part of the gain is v11 playing for
+the right goal. Teams was not part of this match.
+
 ### ffa_rank_cp refit to net-ffa3 -- KEPT-ON-NULL, +1.56 +/- 2.13 at 20,000 nodes
 
 The fit from the net-ffa2 entry below, run again with net-ffa3:
