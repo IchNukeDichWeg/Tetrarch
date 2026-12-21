@@ -166,6 +166,15 @@ DEFAULT_BUNDLE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                               "nets", "bundle.txt")
 
 
+def _net_path(value):
+    """A `Net` value as a path: as given, else relative to the engine, so the
+    default that `uci` prints works from any directory."""
+    if os.path.exists(value):
+        return value
+    beside = os.path.join(os.path.dirname(os.path.abspath(__file__)), value)
+    return beside if os.path.exists(beside) else value
+
+
 def load_bundle(path):
     """Read `mode setup netfile` lines into {(mode, setup): absolute path}.
 
@@ -329,7 +338,12 @@ class Engine:
             print("info string %s %s -> %s"
                   % (MODE_NAMES[self.mode], self.setup, os.path.basename(want)))
         except Exception as exc:                                # noqa: BLE001
-            print("info string could not load %s: %s" % (want, exc))
+            # The hand eval, not whatever was loaded before: that can be a net
+            # for the other mode.
+            core.unload_net()
+            self.net = None
+            print("info string could not load %s: %s -- playing the hand eval"
+                  % (want, exc))
 
     # -- protocol ---------------------------------------------------------
 
@@ -343,10 +357,12 @@ class Engine:
               % core.DEFAULT_TT_MB)
         # Two evals in one binary, so the NNUE-vs-hand A/B is a single
         # setoption apart. "none" selects the hand eval.
+        # The default is the bundle, because that is what plays. A host that
+        # sends the default back must not change the engine.
         print("option name Net type string default %s"
-              % (os.path.relpath(DEFAULT_NET, os.path.dirname(
-                  os.path.abspath(__file__)))
-                 if os.path.exists(DEFAULT_NET) else "<none>"))
+              % ("nets/bundle.txt" if os.path.exists(DEFAULT_BUNDLE)
+                 else "nets/net-v5.nnue" if os.path.exists(DEFAULT_NET)
+                 else "<none>"))
         print("option name Killers type check default true")
         # Dormant: correct, but structurally dead at the depths
         # this engine reaches. See docs/AB.md.
@@ -526,10 +542,16 @@ class Engine:
             # A .txt value is a bundle -- one net per setup -- rather than a
             # single net. Which one plays then follows the setup, and switching
             # setups switches nets.
-            if value.strip().endswith(".txt"):
+            # State changes only once the file has been read: a wrong path used
+            # to drop the bundle and leave FFA on the hand eval.
+            path = _net_path(value.strip())
+            if path.endswith(".txt"):
                 try:
-                    self.bundle = load_bundle(value.strip())
-                    self.net = None
+                    self.bundle = load_bundle(path)
+                    # Not None, which would read as "the hand eval is already
+                    # in" for a setup the bundle does not name, and would leave
+                    # the previous net playing.
+                    self.net = ""
                     # A bundle IS the dispatch, so it re-enables it.
                     self.net_explicit = False
                     self._use_net_for_setup()
@@ -540,10 +562,10 @@ class Engine:
                           % (value, exc))
                 return
             try:
-                self.bundle = {}
                 from tetrarch import nnue
-                core.load_net(nnue.Net.load(value.strip()))
-                self.net = value.strip()
+                core.load_net(nnue.Net.load(path))
+                self.bundle = {}
+                self.net = path
                 self.net_explicit = True
                 print("info string net loaded: %s" % self.net)
             except Exception as exc:                        # noqa: BLE001

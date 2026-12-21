@@ -2704,6 +2704,26 @@ def test_net_bundle():
           and picked["modern"] == "net-v4.nnue", str(picked))
     check("a setup the bundle omits falls back",
           picked["rg"] == os.path.basename(uci_mod.DEFAULT_NET), picked["rg"])
+
+    # A failed load must not change what plays. It used to drop the bundle, so
+    # the next switch to FFA found no net and played the hand eval.
+    engine = uci_mod.Engine()
+    engine.cmd_setoption(["name", "Net", "value", "nope.nnue"])
+    engine.cmd_setoption(["name", "Mode", "value", "ffa"])
+    check("a wrong net path leaves the bundle in place",
+          os.path.basename(engine.net or "none")
+          == os.path.basename(uci_mod.load_bundle(
+              uci_mod.DEFAULT_BUNDLE)[(MODE_FFA, "classic")])
+          and core.net_loaded(), str(engine.net))
+    # And a bundle without a line for the current pair used to leave the
+    # previous net playing.
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "teams.txt"), "w") as fh:
+            fh.write("classic %s\n" % os.path.join(nets_dir, "net-v5.nnue"))
+        engine.cmd_setoption(["name", "Net", "value",
+                              os.path.join(d, "teams.txt")])
+    check("a bundle that does not name the setup unloads the old net",
+          engine.net is None and not core.net_loaded(), str(engine.net))
     core.unload_net()
 
 

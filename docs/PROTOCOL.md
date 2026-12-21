@@ -77,10 +77,12 @@ setoption name Hash  value <mb>
 Changing `Setup` or `Mode` resets the board, and reloads the net
 `nets/bundle.txt` names for the pair unless `Net` has been set explicitly.
 
-`Net` takes a `.nnue` path, a bundle `.txt`, or `none` for the hand eval. The
-other options `uci` lists are search toggles and parameters kept so each can
-be A/B'd with one `setoption`; their defaults are what was measured, and
-`docs/AB.md` records why each is on or off.
+`Net` takes a `.nnue` path, a bundle `.txt`, or `none` for the hand eval. Its
+default is the bundle. A relative path is looked up from the current directory
+first, then from the engine's own. If a file cannot be read, the engine says so
+and keeps the net it had. The other options `uci` lists are search toggles and
+parameters kept so each can be A/B'd with one `setoption`; their defaults are
+what was measured, and `docs/AB.md` records why each is on or off.
 
 A name the engine does not know is answered with `info string unknown option:
 <name>`. A check option takes `true`/`false` (also `on`/`off`, `yes`/`no`,
