@@ -343,7 +343,8 @@ class Engine:
         except Exception as exc:                                # noqa: BLE001
             # The hand eval, not whatever was loaded before: that can be a net
             # for the other mode.
-            core.unload_net()
+            if core.available():
+                core.unload_net()
             self.net = None
             print("info string could not load %s: %s -- playing the hand eval"
                   % (want, exc))
@@ -425,7 +426,14 @@ class Engine:
         print("uciok")
 
     def cmd_isready(self, _args):
-        core.load()
+        try:
+            core.load()
+        except (core.CoreUnavailable, OSError) as exc:
+            # There is no engine without the library. Staying alive without a
+            # `readyok` left the host waiting for good.
+            print("info string could not load the C core: %s" % exc)
+            sys.stdout.flush()
+            sys.exit(1)
         print("readyok")
 
     def cmd_setoption(self, args):

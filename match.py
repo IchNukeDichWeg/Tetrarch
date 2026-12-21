@@ -83,10 +83,13 @@ import json
 import math
 import multiprocessing
 import os
+import queue
 import random
+import shlex
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 from tetrarch.board import (
@@ -171,6 +174,29 @@ def check_options(command, lines, opts):
                                % ((command, name, value) + limits))
 
 
+#: Seconds an engine may take to start or to answer `isready`. Generous: a
+#: hundred workers starting at once load their nets at the same time.
+READY_TIMEOUT = 120.0
+#: Seconds on top of what a move was given before a silent engine counts as
+#: failed. An engine that is only slow has flagged or overrun long before.
+MOVE_GRACE = 60.0
+
+
+def move_timeout(go):
+    """Seconds to wait for a bestmove. Fixed nodes and fixed depth have no
+    clock, so they get a ceiling no real search of ours comes near."""
+    words = go.split()
+    if words[1] == "movetime":
+        return int(words[2]) / 1000.0 + MOVE_GRACE
+    if words[1] == "nodes":
+        return max(600.0, int(words[2]) / 10000.0)
+    if words[1] == "depth":
+        return 3600.0
+    clocks = [int(b) for a, b in zip(words[1::2], words[2::2])
+              if a.endswith("time")]
+    return max(clocks) / 1000.0 + MOVE_GRACE
+
+
 class UciEngine:
     """One engine subprocess speaking the protocol in docs/PROTOCOL.md."""
 
@@ -179,6 +205,11 @@ class UciEngine:
         self.proc = subprocess.Popen(
             command, shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        # A pipe read cannot time out, so a thread reads and the match waits on
+        # the queue. An engine that was alive but silent used to block its
+        # worker for good, on a clock too: the clock is charged on the answer.
+        self.lines = queue.Queue()
+        threading.Thread(target=self._read, daemon=True).start()
         #: Lines read since the last command that is checked for complaints.
         self.seen = []
         try:
@@ -207,6 +238,10 @@ class UciEngine:
             self._send("setoption name %s value %s" % (name, value))
         self._ready()
 
+    def _last_words(self):
+        said = [s for s in self.seen if any(w in s for w in COMPLAINTS)]
+        return " (%s)" % said[-1] if said else ""
+
     def _ready(self):
         """Wait for `readyok`, and refuse an engine that complained.
 
@@ -226,11 +261,29 @@ class UciEngine:
         self.proc.stdin.write(line + "\n")
         self.proc.stdin.flush()
 
-    def _wait_for(self, token):
+    def _read(self):
+        try:
+            for line in self.proc.stdout:
+                self.lines.put(line)
+        except ValueError:                  # the pipe was closed under us
+            pass
+        self.lines.put("")
+
+    def _wait_for(self, token, timeout=None):
+        timeout = READY_TIMEOUT if timeout is None else timeout
+        deadline = time.monotonic() + timeout
         while True:
-            line = self.proc.stdout.readline()
+            try:
+                line = self.lines.get(
+                    timeout=max(0.0, deadline - time.monotonic()))
+            except queue.Empty:
+                self.proc.kill()
+                raise RuntimeError("engine %r did not answer within %.0f s"
+                                   % (self.command, timeout)) from None
             if not line:
-                raise RuntimeError("engine %r died" % self.command)
+                self.lines.put("")          # and stays dead for the next call
+                raise RuntimeError("engine %r died%s" % (
+                    self.command, self._last_words()))
             line = line.strip()
             self.seen.append(line)
             if line.startswith(token):
@@ -247,7 +300,7 @@ class UciEngine:
         self.seen = []
         self._send(position)
         self._send(go)
-        line = self._wait_for("bestmove")
+        line = self._wait_for("bestmove", move_timeout(go))
         parts = line.split()
         return parts[1] if len(parts) > 1 else None
 
@@ -905,8 +958,12 @@ def main():
     ap.add_argument("--log", metavar="PATH",
                     help="per-game JSONL log; required, no default, so a smoke "
                          "test can never overwrite a real run")
-    ap.add_argument("--engine-a", default="python3 uci.py")
-    ap.add_argument("--engine-b", default="python3 uci.py",
+    # Beside this file, not in the current directory. Relative, so that no log
+    # carries an absolute path.
+    here = "python3 %s" % shlex.quote(os.path.relpath(os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "uci.py")))
+    ap.add_argument("--engine-a", default=here)
+    ap.add_argument("--engine-b", default=here,
                     help="engine command, or the literal word 'random'")
     ap.add_argument("--nodes", type=int)
     ap.add_argument("--summarise", metavar="LOG",
@@ -1194,7 +1251,8 @@ def main():
     print("log: %s" % args.log)
     if args.pgn4:
         print("pgn4: %s" % args.pgn4)
-    return 0
+    # A run without a result is a failure to whatever comes after `&&`.
+    return 0 if any(g.get("score") is not None for g in games) else 1
 
 
 def _book_digest(path):

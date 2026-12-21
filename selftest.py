@@ -4596,6 +4596,7 @@ def test_match_strict():
         return
     import contextlib
     import io
+    import subprocess
     import match
     import uci as uci_mod
 
@@ -4616,6 +4617,39 @@ def test_match_strict():
         except RuntimeError:
             refused.append((label, True))
     check_all("refused before the first move", refused)
+    # A silent engine blocked its worker for good: on a clock too, because the
+    # clock is only charged once the answer is there.
+    with tempfile.TemporaryDirectory() as d:
+        mute = os.path.join(d, "mute.py")
+        with open(mute, "w") as fh:
+            fh.write("import sys\nfor line in sys.stdin:\n"
+                     "    if line.strip() == 'uci': print('uciok', flush=True)\n"
+                     "    if line.strip() == 'isready':"
+                     " print('readyok', flush=True)\n")
+        engine = match.UciEngine("%s %s" % (sys.executable, mute), "classic",
+                                 MODE_TEAMS)
+        grace, match.MOVE_GRACE = match.MOVE_GRACE, 0.3
+        try:
+            engine.bestmove("x", [], "go movetime 100")
+            silent = "answered"
+        except RuntimeError as exc:
+            silent = str(exc)
+        finally:
+            match.MOVE_GRACE = grace
+            engine.close()
+    check("a silent engine is given up", "did not answer" in silent, silent)
+    check("the wait follows the instrument",
+          [round(match.move_timeout(go) - match.MOVE_GRACE, 3) for go in
+           ("go movetime 200", "go rtime 5000 btime 9000 rinc 0 binc 0")]
+          == [0.2, 9.0] and match.move_timeout("go nodes 20000") == 600.0)
+    run = subprocess.run([sys.executable, "match.py", "1", "--depth", "1",
+                          "--quiet", "--log",
+                          os.path.join(SCRATCH, "tetrarch_dead.jsonl"),
+                          "--engine-a", "exit 3"],
+                         cwd=root, capture_output=True, text=True, timeout=60)
+    check("and a match that cannot start does not exit 0",
+          run.returncode == 1 and "cannot play" in run.stderr,
+          "%d %s" % (run.returncode, run.stderr[-80:]))
     engine = match.UciEngine(cmd, "classic", MODE_TEAMS, 1, v5,
                              (("nullmove", "false"), ("LMPBase", "32")))
     move = engine.bestmove(start_board("classic").to_fen4().replace("\n", ""),
