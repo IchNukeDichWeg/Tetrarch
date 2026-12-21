@@ -706,16 +706,22 @@ function promote(cands){
 // The PGN4 is built by the server from the move list, never formatted here:
 // tetrarch/pgn4.py already writes it and is gated against its own parser, and
 // a second move formatter is exactly the thing that drifts.
-let pgnPending = false;
+// One request at a time. A call that comes while one is out is made up for when
+// it returns, so the box never stays behind the game.
+let pgnPending = false, pgnDirty = false;
 async function refreshPgn(){
-  if (pgnPending) return;
+  if (pgnPending){ pgnDirty = true; return; }
   pgnPending = true;
+  pgnDirty = false;
   const era = game.id;
   const {ok, data} = await post("/api/play/pgn", {
     setup: game.setup, mode: game.mode, moves: moveList.slice(),
-  });
-  if (era !== game.id) return;
+  }).catch(() => ({ok: false, data: {}}));       // the server is gone
+  // Before the test below: New game while a request was out used to leave this
+  // set, and the box never updated again.
   pgnPending = false;
+  if (pgnDirty) refreshPgn();
+  if (era !== game.id) return;
   document.getElementById("pgn").value =
     ok ? data.pgn4 : (data.error || "could not build the PGN4");
 }
