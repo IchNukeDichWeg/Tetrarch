@@ -85,6 +85,50 @@ through the same aliased pairing and has not been re-run.
 
 ## Results
 
+### FFA generation 2 -- net-ffa2, CONFIRMED +106.78 +/- 5.32 at fixed time
+
+The first FFA net trained on games scored on points. net-ffa1 learned from games where
+the last seat standing won, played by the hand evaluation.
+
+| | |
+|---|---|
+| Games | 100,000 asked, 99,979 played (21 dead openings), `--mode ffa --nodes 7500 --setup all --seed 2012` |
+| Teacher | net-ffa1, with FFAPointsGoal and FFARepPoints on |
+| Endings | claim 55.8%, last seat standing 28.6%, threefold 8.8%, ply cap 6.8% |
+| Positions | 17,884,810; 17,533,206 after the held-out split |
+| Training | 4 epochs, lambda 0.7, batch 1024; best held-out loss at **epoch 1** (0.00991, then 0.01010, 0.01009, 0.01031) |
+| Net | `nets/net-ffa2.nnue` (md5 bc5509f6440bc60fac0b06212dca8f93) |
+| Time | self-play 2h03m at 13.5 games/s, training 8m58s, both on the M5 Pro |
+
+Screen against net-ffa1, both with the default toggles:
+
+```
+Instrument  fixed nodes 20,000, book-ffa20k, seed 7, 18 workers, M5 Pro, 21.12.2026
+Elo         +125.58 +/- 11.66   (500 complete rotations)
+Games       2,000   score 1,346.50 (67.3%)
+Dist        0, 1, 7, 4, 12, 22, 54, 70, 116, 89, 74, 33, 18
+Placed      922 / 447 / 377 / 254 (1st/2nd/3rd/4th)
+Points      A 50.4, B 36.1 mean per seat
+```
+
+Confirm at fixed time, same pairing:
+
+```
+Instrument  movetime 100, hash 16, book-ffa20k, seed 8, 9 workers, M5 Pro, 21.12.2026, tree 209ce88
+Elo         +106.78 +/- 5.32   (2500 complete rotations)
+Games       10,000   score 6,490.00 (64.9%)
+Dist        3, 1, 17, 47, 119, 163, 332, 386, 473, 402, 297, 184, 76
+Placed      4,193 / 2,443 / 2,002 / 1,362 (1st/2nd/3rd/4th)
+Points      A 50.6, B 38.9 mean per seat
+Ended       claim 54.60%, last seat 35.02%, threefold 5.33%, adjudicated 5.05%
+Time        5h35m57s, 0.50 games/s
+```
+
+No crashes or illegal moves in the log. ffa_rank_cp is still fitted to net-ffa1; if
+net-ffa2's scale differs, the points toggles read it slightly wrong, which can only cost
+net-ffa2. `nets/bundle.txt` still loads net-ffa1 for FFA; the switch belongs to the next
+release.
+
 ### FFAPointsGoal and FFARepPoints -- CONFIRMED together, default on
 
 FFA is won on points, and the search did not know it. `setoption name
