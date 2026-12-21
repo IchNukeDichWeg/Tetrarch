@@ -210,13 +210,28 @@ function namedSetup(tags){
   return null;
 }
 
-const MOVE_RE = /^([KQRBNP])?([a-n](?:1[0-4]|[1-9]))([-x])([a-n](?:1[0-4]|[1-9]))(?:=([QRBNqrbn]))?([+#]*)$/;
+const MOVE_RE = /^([KQRBNP])?([a-n](?:1[0-4]|[1-9]))([-x])([a-n](?:1[0-4]|[1-9]))(?:=([QRBNDqrbnd]))?([+#!?]*)$/;
+// Two squares in it, so it is a move and not a note. pgn4.py has the same test.
+const MOVE_LIKE_RE = /^[KQRBNP]?[a-n]\d{1,2}[-x]/;
 const TERMS = {"#":"checkmate", R:"resign", T:"timeout", S:"stalemate", D:"draw"};
+
+// The movetext without its ( ... ) side lines, which can be nested.
+function stripVariations(body){
+  let out = "", depth = 0;
+  for (const ch of body){
+    if (ch === "(") depth++;
+    else if (ch === ")" && depth){ depth--; out += " "; }
+    else if (!depth) out += ch;
+  }
+  if (depth) throw new Error("a variation is opened with ( and never closed");
+  return out;
+}
 
 function parsePgn4(text){
   const tags = {};
   text.replace(/\[\s*(\w+)\s*"(.*?)"\s*\]/g, (_, k, v) => { tags[k] = v; return ""; });
-  let body = text.replace(/\[[^\]]*\]/g, " ").replace(/\{[^}]*\}/g, " ");
+  const body = stripVariations(
+    text.replace(/\[[^\]]*\]/g, " ").replace(/\{[^}]*\}/g, " "));
   const variant = (tags.Variant || "Teams").toLowerCase();
   let setup = "classic";
   setup = namedSetup(tags) || setup;
@@ -248,7 +263,8 @@ function parsePgn4(text){
     const tok = raw.trim();
     if (!tok || /^\d+\.$/.test(tok)) continue;
     if (TERMS[tok]) { tokens.push(tok); continue; }
-    if (MOVE_RE.test(tok) || /^O-O(-O)?[+#]*$/i.test(tok)) tokens.push(tok);
+    if (MOVE_RE.test(tok) || /^O-O(-O)?[+#!?]*$/i.test(tok)) tokens.push(tok);
+    else if (MOVE_LIKE_RE.test(tok)) throw new Error("cannot read move " + tok);
   }
   return {tags, tokens, start, setup,
           mode: variant.startsWith("ffa") || variant.startsWith("free") ? "ffa" : "teams"};
@@ -258,7 +274,7 @@ function parsePgn4(text){
 // rules needed are the ones where the token does not say everything.
 function applyMove(state, token){
   const seat = state.turn;
-  const bare = token.replace(/[+#]+$/, "");
+  const bare = token.replace(/[+#!?]+$/, "");
   const g = state.grid;
 
   if (/^O-O(-O)?$/i.test(bare)){
@@ -319,7 +335,9 @@ function applyMove(state, token){
   }
 
   g[from[1]][from[0]] = null;
-  g[to[1]][to[0]] = m[5] ? {c: piece.c, t: m[5].toUpperCase(), dead: piece.dead}
+  // =D is the 1-point queen of FFA. It moves and looks like a queen.
+  const promo = (m[5] || "").toUpperCase().replace("D", "Q");
+  g[to[1]][to[0]] = promo ? {c: piece.c, t: promo, dead: piece.dead}
                          : piece;
   state.turn = nextSeat(state);
   return {from, to};
@@ -341,7 +359,7 @@ function replay(game){
   for (const token of game.tokens){
     // `|| token`: a bare "#" is the checkmate terminator, and stripping the
     // suffix from it leaves an empty string that matches no term and no move.
-    const bare = token.replace(/[+#]+$/, "") || token;
+    const bare = token.replace(/[+#!?]+$/, "") || token;
     try {
       if (TERMS[bare] !== undefined && !MOVE_RE.test(bare)){
         terms.push({seat: SEATS[st.turn], reason: TERMS[bare]});

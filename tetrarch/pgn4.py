@@ -36,14 +36,18 @@ from . import game as game_rules
 TAG_RE = re.compile(r'\[\s*(\w+)\s*"(.*?)"\s*\]', re.DOTALL)
 COMMENT_RE = re.compile(r"\{.*?\}", re.DOTALL)
 MOVE_NUMBER_RE = re.compile(r"^\d+\.$")
-#: `Qf4xh2+`, `d2-d4`, `h7-h8=Q`, `O-O`
+#: A token with two squares in it. One that MOVE_RE does not read is an error,
+#: not a note: dropping it made the replay fail later, at a move that was fine.
+MOVE_LIKE_RE = re.compile(r"^[KQRBNP]?[a-n]\d{1,2}[-x]")
+#: `Qf4xh2+`, `d2-d4`, `h7-h8=Q`, `h7-h8=D`, `O-O`. D is the 1-point queen of
+#: FFA (`PromoteTo=D`); `!` and `?` are annotation.
 MOVE_RE = re.compile(
     r"^(?P<piece>[KQRBNP])?"
     r"(?P<frm>[a-n](?:1[0-4]|[1-9]))"
     r"(?P<sep>[-x])"
     r"(?P<to>[a-n](?:1[0-4]|[1-9]))"
-    r"(?:=(?P<promo>[QRBNqrbn]))?"
-    r"(?P<suffix>[+#]*)$")
+    r"(?:=(?P<promo>[QRBNDqrbnd]))?"
+    r"(?P<suffix>[+#!?]*)$")
 #: A seat leaving the game, written where its move would be.
 TERMINATORS = {"#": "checkmate", "R": "resign", "T": "timeout",
                "S": "stalemate", "D": "draw"}
@@ -109,6 +113,7 @@ def parse(text):
 
     body = TAG_RE.sub(" ", text)
     body = COMMENT_RE.sub(" ", body)
+    body = _strip_variations(body)
 
     variant = tags.get("Variant", "Teams").strip().lower()
     mode = MODE_FFA if variant.startswith("ffa") or variant.startswith("free") \
@@ -156,9 +161,28 @@ def parse(text):
         if MOVE_RE.match(token) or token.upper().startswith("O-O"):
             tokens.append(token)
             continue
+        if MOVE_LIKE_RE.match(token):
+            raise Pgn4Error("cannot read move %r" % token, ply=len(tokens),
+                            token=token)
         # Anything else is annotation noise; keep going rather than refuse a
         # game because a field we have not seen was added.
     return Game(tags, tokens, start, mode, setup)
+
+
+def _strip_variations(body):
+    """The movetext without its ( ... ) side lines, which can be nested."""
+    out, depth = [], 0
+    for ch in body:
+        if ch == "(":
+            depth += 1
+        elif ch == ")" and depth:
+            depth -= 1
+            out.append(" ")
+        elif not depth:
+            out.append(ch)
+    if depth:
+        raise Pgn4Error("a variation is opened with ( and never closed")
+    return "".join(out)
 
 
 def _named_setup(tags):
@@ -179,7 +203,7 @@ def _is_result(token):
 
 def resolve(board, token):
     """The legal move this token names, or None if it is a terminator."""
-    stripped = token.rstrip("+#") or token      # a bare "#" strips to nothing
+    stripped = token.rstrip("+#!?") or token    # a bare "#" strips to nothing
     if stripped in TERMINATORS:
         return None
 
@@ -208,9 +232,9 @@ def resolve(board, token):
         for m in candidates:
             if mv_promo(m) and TYPE_CHARS[mv_promo(m)] == letter:
                 return m
-        # FFA forces a 1-point queen and forbids underpromotion (§4.2), so a
-        # written =Q there still resolves.
-        if letter == "Q":
+        # FFA forces a 1-point queen and forbids underpromotion (§4.2). Ours
+        # is written =Q, chess.com's rules tag calls it D.
+        if letter == "Q" or (letter == "D" and board.mode == MODE_FFA):
             for m in candidates:
                 if mv_promo(m):
                     return m
@@ -236,7 +260,7 @@ def replay(game, limit=None):
         # `or token`: a bare "#" is the checkmate TERMINATOR, and stripping
         # "+#" from it leaves nothing, so it fell through and was read as a
         # move. Unreachable until something wrote one.
-        stripped = token.rstrip("+#") or token
+        stripped = token.rstrip("+#!?") or token
         if stripped in TERMINATORS:
             terminations.append({"ply": ply, "seat": SEAT_NAMES[board.turn],
                                  "reason": TERMINATORS[stripped]})

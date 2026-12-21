@@ -4049,6 +4049,31 @@ def test_match_ffa():
           abs(match.Z95 - 1.96) < 1e-9, "%r" % (match.Z95,))
 
 
+def _foreign_pgn4():
+    """(ours, as another site writes it) for one FFA game with a promotion:
+    the promotion as =D, a side line and an annotation."""
+    from tetrarch import pgn4
+    for seed in range(200):
+        rng = random.Random(8800 + seed)
+        b = start_board("classic", MODE_FFA)
+        moves = []
+        for _ in range(140):
+            if game.resolve(b):
+                break
+            m = rng.choice(fast.gen_legal(b))
+            moves.append(m)
+            b.make(m)
+            if mv_promo(m):
+                break
+        if moves and mv_promo(moves[-1]):
+            break
+    ours = pgn4.write(start_board("classic", MODE_FFA), moves, {"Result": "*"})
+    first = pgn4.parse(ours).tokens[0]
+    foreign = ours.replace("=Q", "=D").replace(
+        " " + first, " %s! (1. a7-b7 (a8-b8) .. h1-h2)" % first, 1)
+    return ours, foreign
+
+
 def test_js_replay():
     section("standalone viewer replayer (gui/viewer.html)")
     import json
@@ -4111,6 +4136,14 @@ def test_js_replay():
                   "py_setup": pgn4.parse(tagged).setup,
                   "frames": modern["frames"]})
 
+    # What another site writes and ours does not. The viewer has its own
+    # reader, so it needs the same case.
+    ours, foreign = _foreign_pgn4()
+    frames, _ = pgn4.replay(pgn4.parse(ours))
+    cases.append({"setup": "foreign", "pgn4": foreign,
+                  "py_setup": pgn4.parse(ours).setup,
+                  "frames": [key(f) for f in frames]})
+
     path = os.path.join(SCRATCH, "tetrarch-js-cases.json")
     with open(path, "w") as fh:
         json.dump(cases, fh)
@@ -4165,6 +4198,23 @@ def test_pgn4():
                       and replayed[-1]["fen4"] == b.to_fen4().replace("\n", "")))
 
     check_all("PGN4 round trips on every setup", trips)
+
+    # Side lines, `!` and =D are what other sites write. The first broke the
+    # replay, and the last was dropped, so the replay failed one move later.
+    ours, foreign = _foreign_pgn4()
+    want = [f["fen4"] for f in pgn4.replay(pgn4.parse(ours))[0]]
+    got = [f["fen4"] for f in pgn4.replay(pgn4.parse(foreign))[0]]
+    check("a variation, an annotation and =D replay like our own file",
+          "=D" in foreign and "(" in foreign and got == want,
+          "%d and %d frames" % (len(got), len(want)))
+    refused = []
+    for text in ("1. d2-d4 .. b8-c19", "1. d2-d4 ( b8-c8", "1. h7-h8=X"):
+        try:
+            pgn4.parse('[Variant "Teams"]\n\n' + text)
+            refused.append((text, False))
+        except pgn4.Pgn4Error:
+            refused.append((text, True))
+    check_all("an unreadable move is an error, not a note", refused)
 
     # Terminators are seat eliminations, not moves (§9).
     ended = pgn4.parse(WIKIBOOK_PGN4 + "4. R .. T\n")
