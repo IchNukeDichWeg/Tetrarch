@@ -4638,6 +4638,48 @@ def test_match_strict():
     core.unload_net()
 
 
+def test_protocol_inputs():
+    section("inputs the protocol must not act on")
+    if not HAVE_C:
+        return
+    import contextlib
+    import io
+    import uci as uci_mod
+    from tetrarch.search import Limits
+
+    def say(engine, *lines):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            for line in lines:
+                words = line.split()
+                try:
+                    getattr(engine, "cmd_" + words[0])(words[1:])
+                except ValueError:      # main() prints it and reads on
+                    pass
+        return out.getvalue().splitlines()
+
+    engine = uci_mod.Engine()
+    said = say(engine, "position startpos moves h2h3",
+               "position fen4 garbage", "go depth 1")
+    check("go after a rejected position answers 0000, not the old board",
+          said[-1] == "bestmove 0000", said[-1])
+    said = say(engine, "position startpos", "go depth 1")
+    check("and the next valid position is searched again",
+          said[-1] not in ("bestmove 0000", ""), said[-1])
+    said = say(engine, "go nodes 0")
+    check("go nodes 0 is not an unlimited search",
+          said[-1].startswith("bestmove")
+          and any("taken as 1" in line for line in said), str(said[-2:]))
+    core.unload_net()
+
+    # 1+10 on move 1 asked for 7,540 ms of a 1,000 ms clock.
+    check("a move never asks for more than half the clock",
+          Limits(clock=1000, inc=10000).budget_ms() == 500
+          and Limits(clock=500, inc=2000).budget_ms() == 250)
+    check("and an ordinary clock keeps its budget",
+          Limits(clock=50000, inc=200).budget_ms() == 2150)
+
+
 def test_bench_tooling():
     section("bench.py instruments")
     import subprocess
@@ -5279,6 +5321,7 @@ def main():
     run(test_match_log_header)
     run(test_protocol_contracts)
     run(test_match_strict)
+    run(test_protocol_inputs)
     run(test_bench_tooling)
     if args.crosscheck:
         crosscheck(args.crosscheck, args.seed, workers, args.quiet)

@@ -96,7 +96,11 @@ class Limits:
             # Deliberately simple: a fixed fraction plus the increment. Time
             # management is a tuning target for Phase 7, not something to
             # invent now and then be unable to A/B against.
-            return max(1, int(self.clock / 25.0) + int(self.inc * 0.75))
+            # Never more than half of what is left: the increment is only
+            # added after the move, so with 0.5 s left and 2 s per move the
+            # plain formula asked for 1.5 s and lost on time.
+            return max(1, min(int(self.clock / 25.0) + int(self.inc * 0.75),
+                              int(self.clock * 0.5)))
         return None
 
 

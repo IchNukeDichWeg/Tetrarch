@@ -277,6 +277,9 @@ class Engine:
         self.rfp_margin = 150
         self.multipv = 1
         self.board = start_board(self.setup, self.mode)
+        #: True after a `position` that could not be read. `go` then answers
+        #: `bestmove 0000` until a position arrives that can.
+        self.no_position = False
         self.history = []
         #: (position spec, tokens already applied) for the board as it stands.
         #: None means "rebuild from scratch next time".
@@ -439,6 +442,7 @@ class Engine:
                 raise ValueError("no such setup: %r" % value)
             self.setup = value.lower()
             self.board = start_board(self.setup, self.mode)
+            self.no_position = False
             self.history = []
             self._replayed = None
             self._use_net_for_setup()
@@ -447,6 +451,7 @@ class Engine:
                 raise ValueError("no such mode: %r" % value)
             self.mode = MODE_NAMES.index(value.lower())
             self.board = start_board(self.setup, self.mode)
+            self.no_position = False
             self.history = []
             self._replayed = None
             # The net follows the mode as well as the setup: FFA and Teams
@@ -578,6 +583,7 @@ class Engine:
     def cmd_ucinewgame(self, _args):
         core.clear_hash()
         self.board = start_board(self.setup, self.mode)
+        self.no_position = False
         self.history = []
         self._replayed = None
 
@@ -599,6 +605,10 @@ class Engine:
         """
         if not args:
             return
+        # Cleared at the end, or by whatever sets a new board. A rejected
+        # position used to leave the old one in place, and the next `go`
+        # answered for that.
+        self.no_position = True
         moves = []
         if "moves" in args:
             i = args.index("moves")
@@ -655,6 +665,7 @@ class Engine:
             fresh = moves
             applied = []
 
+        self.no_position = False
         for token in fresh:
             self.history.append(self.board.key)
             if not self.play(token):
@@ -686,6 +697,10 @@ class Engine:
         carrying a dead seat, which `position fen4` accepts and `game.resolve`
         passes through, and which `search()` then refuses (§7).
         """
+        if self.no_position:
+            emit("info string no valid position to search")
+            emit("bestmove 0000")
+            return
         limits = Limits()
         seat = self.board.turn
         infinite = False
@@ -701,6 +716,11 @@ class Engine:
                 # Said rather than swallowed: a dropped limit leaves a search
                 # with no bound at all, which looks exactly like a hang.
                 emit("info string go %s needs a number; ignored" % token)
+            if token in ("depth", "nodes", "movetime") and value is not None \
+                    and value < 1:
+                # 0 nodes read as "no limit" and searched without one.
+                emit("info string go %s %d: taken as 1" % (token, value))
+                value = 1
             if token == "depth" and value is not None:
                 limits.depth = value
             elif token == "nodes" and value is not None:

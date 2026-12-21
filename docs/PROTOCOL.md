@@ -63,6 +63,10 @@ the last completed depth's. Under `go infinite` the bestmove is withheld until
 `stop` (or `quit`, or end of input) even if the search finishes first, as UCI
 requires.
 
+`go` always answers with a `bestmove`. After a `position` that could not be read
+it is `bestmove 0000`, until a valid one arrives. A limit below 1 is taken as 1. On
+a clock the engine never plans to use more than half of the time left.
+
 Pick exactly one instrument. `match.py` refuses a mixture, because mixing
 fixed-nodes and fixed-time inside one campaign invalidates it.
 
