@@ -85,6 +85,40 @@ through the same aliased pairing and has not been re-run.
 
 ## Results
 
+### ffa_rank_cp refit to net-ffa2 -- SCREEN +3.59 +/- 2.45, fixed time OWED
+
+`ffa_rank_cp` turns a final points standing into centipawns for FFAPointsGoal
+and FFARepPoints. It was fitted to net-ffa1. The same fit with net-ffa2 (the
+evaluation at which a seat went on to finish with a given points share) puts
+every standing about 210 cp higher:
+
+| Half-wins | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| net-ffa1 table | -1200 | -870 | -650 | -480 | 1000 |
+| net-ffa1 refit, v10 games | -- | -865 | -651 | -491 | 1303 |
+| net-ffa2, v10 games (38,236 positions) | -- | -661 | -430 | -220 | 806 |
+| net-ffa2, its confirm games (31,004 positions) | -- | -597 | -421 | -245 | 673 |
+| **net-ffa2 table** | **-950** | **-630** | **-425** | **-230** | **750** |
+
+The method gives back net-ffa1's table, so it is the same fit. Half-win 1 is out
+of range in every sample and keeps net-ffa1's gap below half-win 2. Half-wins 2-5
+are the mean of the two net-ffa2 rows, rounded; half-win 5 (mean 740) is rounded
+up to 750. Both ends stay at +/-2500. The A/B ran the
+old table as engine B from a frozen copy of the tree, both on net-ffa2:
+
+```
+Instrument  fixed nodes 20,000, book-ffa20k, seed 11, 18 workers, M5 Pro, 21.12.2026, tree 3b1ccbe
+Elo         +3.59 +/- 2.45   (500 complete rotations)
+Games       2,000   score 1,010.33 (50.5%)
+Dist        0, 0, 0, 0, 3, 24, 419, 45, 9, 0, 0, 0, 0
+Placed      502 / 526 / 475 / 497 (1st/2nd/3rd/4th)
+Points      A 41.7, B 41.3 mean per seat
+```
+
+419 of 500 rotations split exactly even: the table only matters where the search
+reaches a finished game or a repetition. Committed on the screen because the old
+table is known to be wrong for net-ffa2; the fixed-time run is owed.
+
 ### FFA generation 2 -- net-ffa2, CONFIRMED +106.78 +/- 5.32 at fixed time
 
 The first FFA net trained on games scored on points. net-ffa1 learned from games where
@@ -124,7 +158,7 @@ Ended       claim 54.60%, last seat 35.02%, threefold 5.33%, adjudicated 5.05%
 Time        5h35m57s, 0.50 games/s
 ```
 
-No crashes or illegal moves in the log. ffa_rank_cp is still fitted to net-ffa1; if
+No crashes or illegal moves in the log. ffa_rank_cp was still fitted to net-ffa1 (refit in the entry above); if
 net-ffa2's scale differs, the points toggles read it slightly wrong, which can only cost
 net-ffa2. `nets/bundle.txt` loads net-ffa2 for FFA since the commit after this one. The
 games cover all five setups (1,932 to 2,064 each).

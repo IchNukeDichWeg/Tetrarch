@@ -4162,18 +4162,24 @@ int tt_get_ffa_points_goal(void) { return use_ffa_points_goal; }
 void tt_set_ffa_rep_points(int on) { use_ffa_rep_points = on ? 1 : 0; }
 int tt_get_ffa_rep_points(void) { return use_ffa_rep_points; }
 
-/* What a final standing is worth in net-ffa1's centipawns, by half-wins over
+/* What a final standing is worth in net-ffa2's centipawns, by half-wins over
  * the other three seats (0 = behind all of them, 6 = ahead of all of them).
- * The middle five are read off 38,236 positions of the v10 FFA match: the
- * evaluation at which a seat went on to finish with that share. A paranoid
- * score is not centred on zero -- level is about -650 -- which is why these
- * are not symmetric. The two ends only have to lie outside what the net says.
- * ponytail: fitted to net-ffa1; refit when the FFA net changes. The hand
+ * Half-wins 2-5 are the evaluation at which a seat went on to finish with that
+ * points share, averaged over two samples and rounded (5 up, to 750): 38,236 positions of the v10 FFA
+ * match (-661, -430, -220, 806) and 31,004 of the net-ffa2 confirm (-597,
+ * -421, -245, 673). Half-win 1 lies outside both samples and keeps net-ffa1's
+ * gap below half-win 2. A paranoid score is not centred on zero -- level is
+ * about -425 -- which is why these are not symmetric. The two ends only have to
+ * lie outside what the net says. net-ffa1's table, from the same method, was
+ * {-2500, -1200, -870, -650, -480, 1000, 2500}: net-ffa2 reads the same
+ * standing about 210 cp higher. The refit measured +3.59 +/- 2.45 over 2,000
+ * games at 20,000 nodes (docs/AB.md).
+ * ponytail: fitted to net-ffa2; refit when the FFA net changes. The hand
  * evaluation's level is about -8600, so without a net every one of these reads
  * as good. FFAPointsGoal uses them there too: +5.10 +/- 4.82 over 1,000 games
  * at 5,000 nodes, so it is left alone. */
 static const int32_t ffa_rank_cp[7] = {
-    -2500, -1200, -870, -650, -480, 1000, 2500
+    -2500, -950, -630, -425, -230, 750, 2500
 };
 
 #define FFA_CLAIM_LEAD (FFA_ELIM_POINTS + 1)
