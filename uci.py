@@ -213,6 +213,40 @@ VERSION = "10"
 AUTHOR = "IchNukeDichWeg"
 
 
+#: The range of every spin option, as `uci` declares it. A value outside is
+#: clamped: LMPBase and RFPMargin used to overflow in the C core instead.
+SPINS = {
+    "hash": (1, 4096),
+    "lmrmindepth": (1, 16),
+    "lmrminmove": (1, 32),
+    "lmpmaxdepth": (0, 8),
+    "lmpbase": (1, 32),
+    "nullmovemindepth": (2, 16),
+    "nullmover": (1, 6),
+    "rfpmaxdepth": (1, 8),
+    "rfpmargin": (1, 2000),
+    "multipv": (1, 64),
+    "timefraction": (1, 100),
+    "ffatimefraction": (1, 100),
+}
+
+
+def _spin(name, value):
+    low, high = SPINS[name]
+    return max(low, min(int(value), high))
+
+
+def _flag(value):
+    """A check option's value. Anything else is an error, not "off": `ture`
+    used to switch NullMove off and read as a measurement."""
+    word = value.strip().lower()
+    if word in ("true", "1", "on", "yes"):
+        return True
+    if word in ("false", "0", "off", "no"):
+        return False
+    raise ValueError("expected true or false, got %r" % value)
+
+
 class Engine:
     def __init__(self):
         self.setup = DEFAULT_SETUP
@@ -385,100 +419,100 @@ class Engine:
         name = " ".join(args[1:vi]).lower()
         value = " ".join(args[vi + 1:])
         if name == "setup":
-            if value.lower() in SETUPS:
-                self.setup = value.lower()
-                self.board = start_board(self.setup, self.mode)
-                self.history = []
-                self._replayed = None
-                self._use_net_for_setup()
+            if value.lower() not in SETUPS:
+                raise ValueError("no such setup: %r" % value)
+            self.setup = value.lower()
+            self.board = start_board(self.setup, self.mode)
+            self.history = []
+            self._replayed = None
+            self._use_net_for_setup()
         elif name == "mode":
-            if value.lower() in MODE_NAMES:
-                self.mode = MODE_NAMES.index(value.lower())
-                self.board = start_board(self.setup, self.mode)
-                self.history = []
-                self._replayed = None
-                # The net follows the mode as well as the setup: FFA and Teams
-                # are different games and a net trained on one has no signal
-                # for the other.
-                self._use_net_for_setup()
+            if value.lower() not in MODE_NAMES:
+                raise ValueError("no such mode: %r" % value)
+            self.mode = MODE_NAMES.index(value.lower())
+            self.board = start_board(self.setup, self.mode)
+            self.history = []
+            self._replayed = None
+            # The net follows the mode as well as the setup: FFA and Teams
+            # are different games and a net trained on one has no signal
+            # for the other.
+            self._use_net_for_setup()
         elif name == "hash":
             # Clamped to the range `uci` declares. Without the upper bound a
             # value past what can be allocated reached core.set_hash and raised,
             # which the dispatch guard now catches but which should not happen:
             # a declared max that is never enforced is not a max.
-            self.hash_mb = max(1, min(int(value), 4096))
+            self.hash_mb = _spin(name, value)
             core.set_hash(self.hash_mb)
         elif name == "killers":
-            core.set_killers(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_killers(_flag(value))
         elif name == "history":
-            core.set_history(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_history(_flag(value))
         elif name == "pvs":
-            core.set_pvs(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_pvs(_flag(value))
         elif name == "lmr":
-            core.set_lmr(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_lmr(_flag(value))
         elif name == "ffatt":
-            core.set_ffa_tt(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_ffa_tt(_flag(value))
         elif name == "lazyeval":
-            core.set_lazy_eval(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_lazy_eval(_flag(value))
         elif name == "lmp":
-            core.set_lmp(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_lmp(_flag(value))
         elif name == "nullmove":
-            core.set_null_move(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_null_move(_flag(value))
         elif name == "rfp":
-            core.set_rfp(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_rfp(_flag(value))
         elif name == "ffakillers":
-            core.set_ffa_killers(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_ffa_killers(_flag(value))
         elif name == "ffalmr":
-            core.set_ffa_lmr(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_ffa_lmr(_flag(value))
         elif name == "ffalmp":
-            core.set_ffa_lmp(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_ffa_lmp(_flag(value))
         elif name == "ffapointsgoal":
-            core.set_ffa_points_goal(
-                value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_ffa_points_goal(_flag(value))
         elif name == "ffareppoints":
-            core.set_ffa_rep_points(
-                value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_ffa_rep_points(_flag(value))
         elif name in ("nullmovemindepth", "nullmover"):
             if name == "nullmovemindepth":
-                self.null_min_depth = int(value)
+                self.null_min_depth = _spin(name, value)
             else:
-                self.null_r = int(value)
+                self.null_r = _spin(name, value)
             core.set_null_params(self.null_min_depth, self.null_r)
         elif name in ("rfpmaxdepth", "rfpmargin"):
             if name == "rfpmaxdepth":
-                self.rfp_max_depth = int(value)
+                self.rfp_max_depth = _spin(name, value)
             else:
-                self.rfp_margin = int(value)
+                self.rfp_margin = _spin(name, value)
             core.set_rfp_params(self.rfp_max_depth, self.rfp_margin)
         elif name == "timefraction":
-            search_mod.NEXT_DEPTH_FRACTION = max(1, min(int(value), 100)) / 100.0
+            search_mod.NEXT_DEPTH_FRACTION = _spin(name, value) / 100.0
         elif name == "ffatimefraction":
-            search_mod.FFA_NEXT_DEPTH_FRACTION = max(1, min(int(value), 100)) / 100.0
+            search_mod.FFA_NEXT_DEPTH_FRACTION = _spin(name, value) / 100.0
         elif name == "partialdepth":
-            search_mod.PARTIAL_DEPTH = value.strip().lower() in ("true", "1", "on", "yes")
+            search_mod.PARTIAL_DEPTH = _flag(value)
         elif name == "ffapartialdepth":
-            search_mod.FFA_PARTIAL_DEPTH = value.strip().lower() in ("true", "1", "on", "yes")
+            search_mod.FFA_PARTIAL_DEPTH = _flag(value)
         elif name == "multipv":
-            self.multipv = max(1, min(int(value), 64))
+            self.multipv = _spin(name, value)
         elif name == "mobility":
-            core.set_mobility(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_mobility(_flag(value))
         elif name == "seeorder":
-            core.set_see_order(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_see_order(_flag(value))
         elif name == "seeprune":
-            core.set_see_prune(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_see_prune(_flag(value))
         elif name == "repetitions":
-            core.set_rep_detect(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_rep_detect(_flag(value))
         elif name == "qsevasions":
-            core.set_qs_evasions(value.strip().lower() in ("true", "1", "on", "yes"))
+            core.set_qs_evasions(_flag(value))
         elif name in ("lmpmaxdepth", "lmpbase"):
-            self.lmp_max_depth = (int(value) if name == "lmpmaxdepth"
+            self.lmp_max_depth = (_spin(name, value) if name == "lmpmaxdepth"
                                   else self.lmp_max_depth)
-            self.lmp_base = (int(value) if name == "lmpbase" else self.lmp_base)
+            self.lmp_base = (_spin(name, value) if name == "lmpbase" else self.lmp_base)
             core.set_lmp_params(self.lmp_max_depth, self.lmp_base)
         elif name in ("lmrmindepth", "lmrminmove"):
-            self.lmr_min_depth = (int(value) if name == "lmrmindepth"
+            self.lmr_min_depth = (_spin(name, value) if name == "lmrmindepth"
                                   else self.lmr_min_depth)
-            self.lmr_min_move = (int(value) if name == "lmrminmove"
+            self.lmr_min_move = (_spin(name, value) if name == "lmrminmove"
                                  else self.lmr_min_move)
             core.set_lmr_params(self.lmr_min_depth, self.lmr_min_move)
         elif name == "net":
@@ -514,6 +548,10 @@ class Engine:
                 print("info string net loaded: %s" % self.net)
             except Exception as exc:                        # noqa: BLE001
                 print("info string could not load net %s: %s" % (value, exc))
+        else:
+            # match.py reads this line and stops. A typo used to be dropped
+            # without a word, and the run measured the default against itself.
+            print("info string unknown option: %s" % " ".join(args[1:vi]))
 
     def cmd_ucinewgame(self, _args):
         core.clear_hash()

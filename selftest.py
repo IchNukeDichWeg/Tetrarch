@@ -4570,6 +4570,54 @@ for line in sys.stdin:
 '''
 
 
+def test_match_strict():
+    section("match.py plays what it was told to, or nothing")
+    if not HAVE_C:
+        return
+    import contextlib
+    import io
+    import match
+    import uci as uci_mod
+
+    # A typo used to be dropped without a word: the match ran, and its log
+    # named an option or a net that was never active.
+    root = os.path.dirname(os.path.abspath(__file__))
+    cmd = "%s %s" % (sys.executable, os.path.join(root, "uci.py"))
+    v5 = os.path.join(root, "nets", "net-v5.nnue")
+    refused = []
+    for label, net, opts in (
+            ("a misspelled option", v5, (("NulMove", "false"),)),
+            ("a misspelled boolean", v5, (("NullMove", "ture"),)),
+            ("a number out of range", v5, (("LMPBase", "100"),)),
+            ("a net that is not there", v5 + "x", ())):
+        try:
+            match.UciEngine(cmd, "classic", MODE_TEAMS, 1, net, opts).close()
+            refused.append((label, False))
+        except RuntimeError:
+            refused.append((label, True))
+    check_all("refused before the first move", refused)
+    engine = match.UciEngine(cmd, "classic", MODE_TEAMS, 1, v5,
+                             (("nullmove", "false"), ("LMPBase", "32")))
+    move = engine.bestmove(start_board("classic").to_fen4().replace("\n", ""),
+                           [], "go depth 1")
+    engine.close()
+    check("a valid configuration still plays", move not in (None, "0000"), move)
+
+    # The ranges `uci` prints are the ones setoption clamps to.
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        uci_mod.Engine().cmd_uci([])
+    declared = {}
+    for line in out.getvalue().splitlines():
+        words = line.split()
+        if " type spin " in line:
+            declared[words[2].lower()] = (int(words[words.index("min") + 1]),
+                                          int(words[words.index("max") + 1]))
+    check("every spin option is clamped to the range it declares",
+          declared == uci_mod.SPINS, str(set(declared) ^ set(uci_mod.SPINS)))
+    core.unload_net()
+
+
 def test_bench_tooling():
     section("bench.py instruments")
     import subprocess
@@ -5210,6 +5258,7 @@ def main():
     run(test_js_replay)
     run(test_match_log_header)
     run(test_protocol_contracts)
+    run(test_match_strict)
     run(test_bench_tooling)
     if args.crosscheck:
         crosscheck(args.crosscheck, args.seed, workers, args.quiet)

@@ -137,6 +137,40 @@ Z95 = 1.96
 
 # --- engine driver ----------------------------------------------------------
 
+#: Info strings that mean the engine is not the one that was asked for.
+COMPLAINTS = ("could not", "unknown option", "error handling",
+              "missing net", "no net bundled")
+
+
+def check_options(command, lines, opts):
+    """Refuse an option the engine does not list, or a number outside the
+    range it declares. An engine ignores the first and clamps the second, and
+    either way the run measures something else than its banner says."""
+    ranges = {}
+    for line in lines:
+        words = line.split()
+        if words[:2] != ["option", "name"] or "type" not in words:
+            continue
+        at = words.index("type")
+        spec = words[at:]
+        ranges[" ".join(words[2:at]).lower()] = (
+            (int(spec[spec.index("min") + 1]), int(spec[spec.index("max") + 1]))
+            if "min" in spec and "max" in spec else None)
+    for name, value in opts:
+        if name.lower() not in ranges:
+            raise RuntimeError("engine %r has no option %r" % (command, name))
+        limits = ranges[name.lower()]
+        if limits is None:
+            continue
+        try:
+            inside = limits[0] <= int(value) <= limits[1]
+        except ValueError:
+            inside = False
+        if not inside:
+            raise RuntimeError("engine %r: %s=%s is not a number from %d to %d"
+                               % ((command, name, value) + limits))
+
+
 class UciEngine:
     """One engine subprocess speaking the protocol in docs/PROTOCOL.md."""
 
@@ -145,11 +179,25 @@ class UciEngine:
         self.proc = subprocess.Popen(
             command, shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        #: Lines read since the last command that is checked for complaints.
+        self.seen = []
+        try:
+            self._handshake(setup, mode, hash_mb, net, opts)
+        except Exception:
+            self.close()
+            raise
+
+    def _handshake(self, setup, mode, hash_mb, net, opts):
         self._send("uci")
         self._wait_for("uciok")
+        check_options(self.command, self.seen, opts)
         self._send("setoption name Setup value %s" % setup)
         self._send("setoption name Mode value %s" % ("teams" if mode else "ffa"))
         self._send("setoption name Hash value %d" % hash_mb)
+        # What the engine says about its own default nets up to here does not
+        # matter; what it says about the net and the options we send does.
+        self._send("isready")
+        self._wait_for("readyok")
         # No net means the throwaway hand eval. One binary, two evals, so the
         # NNUE-vs-hand A/B differs by exactly this line.
         self._send("setoption name Net value %s" % (net if net else "none"))
@@ -157,8 +205,22 @@ class UciEngine:
         # without editing this file again.
         for name, value in opts:
             self._send("setoption name %s value %s" % (name, value))
+        self._ready()
+
+    def _ready(self):
+        """Wait for `readyok`, and refuse an engine that complained.
+
+        A wrong net path leaves the engine's own net playing, and it only says
+        so in an info string. Every game would then measure another engine
+        than the one in the banner.
+        """
+        self.seen = []
         self._send("isready")
         self._wait_for("readyok")
+        for line in self.seen:
+            if line.startswith("info string") and \
+                    any(word in line for word in COMPLAINTS):
+                raise RuntimeError("engine %r: %s" % (self.command, line))
 
     def _send(self, line):
         self.proc.stdin.write(line + "\n")
@@ -169,18 +231,20 @@ class UciEngine:
             line = self.proc.stdout.readline()
             if not line:
                 raise RuntimeError("engine %r died" % self.command)
-            if line.strip().startswith(token):
-                return line.strip()
+            line = line.strip()
+            self.seen.append(line)
+            if line.startswith(token):
+                return line
 
     def newgame(self):
         self._send("ucinewgame")
-        self._send("isready")
-        self._wait_for("readyok")
+        self._ready()
 
     def bestmove(self, start_fen4, moves, go):
         position = "position fen4 %s" % start_fen4
         if moves:
             position += " moves " + " ".join(moves)
+        self.seen = []
         self._send(position)
         self._send(go)
         line = self._wait_for("bestmove")
@@ -1010,6 +1074,21 @@ def main():
 
     print("  A: %s" % describe(args.engine_a, args.net_a, args.opts_a))
     print("  B: %s" % describe(args.engine_b, args.net_b, args.opts_b))
+
+    # Both engines have to start, and to accept the net and the options, before
+    # anything is played or written.
+    for label, cmd, net, opts in (("A", args.engine_a, args.net_a, args.opts_a),
+                                  ("B", args.engine_b, args.net_b, args.opts_b)):
+        if cmd == RANDOM_ENGINE:
+            continue
+        try:
+            UciEngine(cmd, args.setup,
+                      MODE_FFA if args.mode == "ffa" else MODE_TEAMS,
+                      args.hash, net, opts).close()
+        except (OSError, RuntimeError, ValueError) as exc:
+            print("engine %s cannot play this match: %s" % (label, exc),
+                  file=sys.stderr)
+            return 1
 
     games = []
     by_opening = {}
