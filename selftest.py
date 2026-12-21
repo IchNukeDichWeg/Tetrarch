@@ -3688,6 +3688,43 @@ def test_ffa_data():
           and [json.loads(t)["fen4"].replace("\n", "") for t in tail] == want,
           "exit %d; then exit %d, %d games" % (refused, code, len(tail)))
 
+    # An existing cache is loaded whatever --data says, and --resume appended
+    # games of any setup: both trained on something the command did not name.
+    with open(scratch, "w") as fh:
+        fh.write(json.dumps(records[0]) + "\n")
+    train_mod.build_cache(scratch, cache, quiet=True, workers=1)
+
+    def loads(*given):
+        try:
+            train_mod.load_cache(cache, *given)
+            return True
+        except SystemExit:
+            return False
+
+    same = loads(scratch), loads()
+    other = [("--games", not loads(scratch, 1)),
+             ("--augment", not loads(None, None, True))]
+    with open(scratch, "a") as fh:
+        fh.write(json.dumps(records[1]) + "\n")
+    other.append(("--data", not loads(scratch)))
+    check("a cache is used again for the same data", same == (True, True),
+          repr(same))
+    check_all("and refused for other data or settings", other)
+
+    code, _ = book_run("1")
+    resume = [subprocess.run([sys.executable, "gen_data.py", "1", "--resume",
+                              "--out", out, "--quiet", "--nodes", nodes]
+                             + which, cwd=root, capture_output=True,
+                             text=True, timeout=120)
+              for nodes, which in (("20", ["--book", book]),
+                                   ("30", ["--book", book]), ("20", []))]
+    check("gen_data --resume refuses other settings",
+          [r.returncode for r in resume] == [0, 2, 2]
+          and "nodes was 20, now 30" in resume[1].stderr,
+          repr([r.returncode for r in resume]))
+    for path in (book, out, out + ".settings.json"):
+        os.remove(path)
+
     # A truncated final line -- what a hard-killed gen_data run leaves, and
     # what --resume exists for -- reached json.loads inside the cache worker
     # unguarded and took the whole build down. It is skipped and counted.

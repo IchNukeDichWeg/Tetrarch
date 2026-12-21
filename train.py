@@ -32,6 +32,7 @@ HELD-OUT LOSS IS NOT ELO
 """
 
 import argparse
+import hashlib
 import json
 import multiprocessing
 import os
@@ -236,6 +237,16 @@ CACHE_CHUNK = 250
 CHUNKS_PER_WORKER = 4
 
 
+def cache_source(data_path, limit, augment):
+    """What a cache was built from, kept inside it as text."""
+    h = hashlib.sha256()
+    with open(data_path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return json.dumps({"data": h.hexdigest(), "games": limit or None,
+                       "augment": bool(augment)}, sort_keys=True)
+
+
 def build_cache(data_path, cache_path, limit=None, augment=False, quiet=False,
                 workers=1):
     """Replay every game once and write features, extras and targets.
@@ -338,15 +349,37 @@ def build_cache(data_path, cache_path, limit=None, augment=False, quiet=False,
         "game": np.concatenate(game_ids),
     }
     os.makedirs(os.path.dirname(os.path.abspath(cache_path)), exist_ok=True)
-    np.savez(cache_path, **arrays)
+    np.savez(cache_path, source=cache_source(data_path, limit, augment),
+             **arrays)
     if not quiet:
         print("cached %d positions from %d games in %.0fs -> %s"
               % (len(arrays["cp"]), games, time.time() - started, cache_path))
     return arrays
 
 
-def load_cache(path):
+def load_cache(path, data_path=None, limit=None, augment=False):
+    """The cache, checked against the --data, --games and --augment given with
+    it. They have no effect on a cache that exists, so a difference trained on
+    the old data while the command named the new."""
     with np.load(path) as data:
+        given = data_path or limit or augment
+        if given and "source" not in data:
+            print("warning: %s does not say what it was built from, so --data, "
+                  "--games and --augment have no effect" % path,
+                  file=sys.stderr)
+        elif given:
+            had = json.loads(str(data["source"]))
+            want = (json.loads(cache_source(data_path, limit, augment))
+                    if data_path else
+                    dict(had, **{k: v for k, v in
+                                 (("games", limit), ("augment", augment)) if v}))
+            changed = [k for k in sorted(want) if want[k] != had.get(k)]
+            if changed:
+                raise SystemExit(
+                    "%s was built from something else (%s differ%s).\nDelete it "
+                    "to rebuild, or name another --cache."
+                    % (path, ", ".join("--" + k for k in changed),
+                       "s" if len(changed) == 1 else ""))
         out = {k: data[k] for k in ("features", "extras", "cp", "result")}
         # Caches written before the split was fixed carry no game ids. Refusing
         # is the right answer: silently falling back to a per-position split
@@ -719,7 +752,7 @@ def main():
 
     if os.path.exists(args.cache):
         print("loading cache %s" % args.cache)
-        data = load_cache(args.cache)
+        data = load_cache(args.cache, args.data, args.games, args.augment)
     else:
         if not args.data:
             ap.error("--cache does not exist, so --data is needed to build it")

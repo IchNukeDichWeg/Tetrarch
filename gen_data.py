@@ -10,7 +10,8 @@ path once destroyed four hours of a training run.
 
 RESUMABLE
     One JSON object per line, one line per game, appended and flushed as it
-    goes. --resume drops a partial final line left by a hard kill, then
+    goes. The settings go into <out>.settings.json, and --resume refuses
+    different ones. --resume drops a partial final line left by a hard kill, then
     starts one past the highest game index present (not the line count; see
     resume_index). Game N is seeded from (--seed, N), so the same index always
     produces the same game and a resumed run continues rather than repeating.
@@ -37,6 +38,7 @@ WHICH ENGINE LABELS THE DATA
 """
 
 import argparse
+import hashlib
 import json
 import multiprocessing
 import os
@@ -284,6 +286,28 @@ def seal_tail(path):
         return 0
 
 
+def digest(path):
+    """sha256 of a file, so a changed net or book under the same name shows."""
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def settings_of(args):
+    """Everything that decides what game N is. The game count is not in it: a
+    resumed run may ask for more."""
+    out = {"mode": args.mode, "nodes": args.nodes, "depth": args.depth,
+           "net": digest(args.net) if args.net else "hand eval"}
+    if args.book:
+        out.update(book=digest(args.book), book_start=args.book_start)
+    else:
+        out.update(setup=args.setup, opening_plies=args.opening_plies,
+                   seed=args.seed)
+    return out
+
+
 def _worker_init(net_path):
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     # Once per worker, never per game: loading a net clears the transposition
@@ -340,11 +364,33 @@ def main():
     parent = os.path.dirname(os.path.abspath(args.out))
     os.makedirs(parent, exist_ok=True)
 
+    if args.net and not os.path.exists(args.net):
+        ap.error("no such net: %s" % args.net)
+    if args.book and not os.path.exists(args.book):
+        ap.error("no such book: %s" % args.book)
+
+    # The settings go beside the games. --resume used to append games of
+    # another net, budget, setup or even mode to the file without a word.
+    sidecar = args.out + ".settings.json"
+    settings = settings_of(args)
     done = 0
     if os.path.exists(args.out):
         if not args.resume:
             ap.error("%s exists; pass --resume to continue it, or pick a fresh "
                      "path" % args.out)
+        if os.path.exists(sidecar):
+            with open(sidecar) as fh:
+                before = json.load(fh)
+            changed = ["%s was %s, now %s" % (k, before.get(k), settings.get(k))
+                       for k in sorted(set(before) | set(settings))
+                       if before.get(k) != settings.get(k)]
+            if changed:
+                ap.error("%s was made with other settings: %s. Resume with "
+                         "the same ones, or pick a fresh path"
+                         % (args.out, "; ".join(changed)))
+        else:
+            print("warning: %s has no %s, so its settings cannot be checked"
+                  % (args.out, os.path.basename(sidecar)), file=sys.stderr)
         dropped = seal_tail(args.out)
         if dropped:
             print("resuming %s: dropped a %d-byte partial final line"
@@ -352,13 +398,13 @@ def main():
         done, lines = resume_index(args.out)
         print("resuming %s: %d games present, next index %d"
               % (args.out, lines, done))
+    else:
+        with open(sidecar, "w") as fh:
+            json.dump(settings, fh, indent=1)
     remaining = args.games - done
     if remaining <= 0:
         print("%s already has %d games" % (args.out, done))
         return 0
-
-    if args.net and not os.path.exists(args.net):
-        ap.error("no such net: %s" % args.net)
 
     global BOOK
     if args.book:
