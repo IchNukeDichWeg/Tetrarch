@@ -949,6 +949,18 @@ recorded rather than quietly patched:
   and never clears `alive[c]`, no `zob_alive` toggle fires, and nothing treats
   the position as terminal. `tt_in_check` returns 0 when `k < 0`, so that seat
   can never be checkmated for the rest of the game.
+* In FFA the capture pays the +20 of §8.1, although the seat stays in the game.
+
+It is not rare. Replaying recorded match games (22.12.2026):
+
+| Mode | Games | A live king could be taken | It was taken |
+|---|---:|---:|---:|
+| FFA | 3,245 | 107 (3.3%) | 31 (0.96%) |
+| Teams | 5,165 | 280 (5.4%) | 17 (0.33%) |
+
+In Teams the side that took the king scored 7 wins, 9 draws and 1 loss. One of
+the draws came about because the seat without a king ran out of moves and was
+scored as stalemated.
 
 If the capture is legal it should return a mate-magnitude win at once, in both
 `alphabeta` and `qsearch`. If it is illegal the generator should not offer it.

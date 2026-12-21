@@ -128,9 +128,9 @@ QUEENISH = frozenset((QUEEN, PQUEEN))
 #: What capturing each piece type scores in FFA (§8.1). Rules, not parameters:
 #: an A/B must never be able to move them. A promoted queen is worth 1, not 9,
 #: which is why PQUEEN is a separate type at all; a bishop is 5, not 3, because
-#: the diagonals are long on 14x14. KING's +20 is unreachable in engine play --
-#: a live king cannot be captured in a legal position, and zombie kings (§9.2)
-#: are Phase 6+ -- and is listed so the table matches the published one.
+#: the diagonals are long on 14x14. KING's +20 does happen: a third seat opens a
+#: line onto a king and the next seat takes it before its owner moves, in 31 of
+#: 3,245 replayed games. Whether that is allowed is open (§14 item 9).
 #: The spare-king row (+3) is omitted: Tetrarch has one king per seat.
 #: Mirrored in src/c/tetrarch.c as FFA_CAPTURE_POINTS; selftest pins the pair.
 CAPTURE_POINTS = (1, 3, 5, 5, 9, 20, 1)

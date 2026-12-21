@@ -104,9 +104,9 @@ typedef struct {
 /* RULES.md 8.1. Deliberately not in P: these are rules, not tuned parameters,
  * and an A/B must never be able to move them. A promoted queen is worth 1, not
  * 9, which is why PQUEEN is a separate piece type at all.
- * KING is unreachable in engine play -- a live king cannot be captured in a
- * legal position, and zombie kings (9.2) are Phase 6+. It is listed so the
- * table matches the published one rather than quietly omitting a row.
+ * KING does happen: a third seat opens a line onto a king, and the next seat
+ * takes it before its owner moves. 31 of 3,245 replayed FFA games. Whether the
+ * rules allow it is open, see RULES.md section 14 item 9.
  * ponytail: no spare-king row (+3); Tetrarch has one king per seat. */
 /* RULES.md 8.2. Checkmating an opponent pays +20; being stalemated pays the
  * stalemated seat itself +20. The zombie-king row (+10 to each remaining seat)
