@@ -456,7 +456,7 @@ def api_play_nets():
         found = set()
     auto = [{"file": "auto", "label": "bundled (follows the mode)",
              "note": "nets/bundle.txt: net-v5 or net-v7 in Teams by setup, "
-                     "net-ffa2 in FFA. The same choice the engine makes.",
+                     "net-ffa3 in FFA. The same choice the engine makes.",
              "default": True}]
     known = {e["file"]: e for e in NET_ELO}
     order = {e["file"]: i for i, e in enumerate(NET_ELO)}

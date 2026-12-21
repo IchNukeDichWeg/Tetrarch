@@ -124,8 +124,8 @@ Time        1h09m11s, 2.41 games/s
 ```
 
 No crashes or illegal moves in the logs. Both sides used the ffa_rank_cp table fitted to
-net-ffa2, so a refit to net-ffa3 is owed. `nets/bundle.txt` still loads net-ffa2 for FFA.
-The run is `scripts/ffa3-box.sh`.
+net-ffa2, so a refit to net-ffa3 is owed. `nets/bundle.txt` loads net-ffa3 for FFA
+since the commit after this one. The run is `scripts/ffa3-box.sh`.
 
 ### ffa_rank_cp refit to net-ffa2 -- KEPT-ON-NULL, +0.12 +/- 4.34 at fixed time
 
