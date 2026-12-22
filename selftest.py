@@ -5855,6 +5855,169 @@ def test_stale_library():
           "%d names, not declared: %s" % (len(names), used - set(names)))
 
 
+def test_option_wiring():
+    section("each option drives its own switch")
+    if not HAVE_C:
+        return
+    import contextlib
+    import io
+    import uci as uci_mod
+    engine = uci_mod.Engine()
+
+    def say(name, value):
+        engine.cmd_setoption(["name", name, "value", str(value)])
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        engine.cmd_uci([])
+    declared = {}
+    for line in out.getvalue().splitlines():
+        words = line.split()
+        if words[:2] == ["option", "name"] and words[4] in ("check", "spin"):
+            declared[words[2]] = (words[4], words[6])
+
+    # What each option is meant to move, read back from where the search reads
+    # it. This is the path of `match.py --opt-a`: a name that drives the wrong
+    # switch is an A/B of something else.
+    getters = {
+        "Killers": core.killers_enabled, "History": core.history_enabled,
+        "PVS": core.pvs_enabled, "LMR": core.lmr_enabled,
+        "LMP": core.lmp_enabled, "LazyEval": core.lazy_eval_enabled,
+        "QSEvasions": core.qs_evasions_enabled,
+        "NullMove": core.null_move_enabled, "RFP": core.rfp_enabled,
+        "FFAKillers": core.ffa_killers_enabled,
+        "FFALMR": core.ffa_lmr_enabled, "FFALMP": core.ffa_lmp_enabled,
+        "FFAPointsGoal": core.ffa_points_goal_enabled,
+        "FFARepPoints": core.ffa_rep_points_enabled,
+        "FFAMateAtOnce": core.ffa_mate_at_once_enabled,
+        "FFATT": core.ffa_tt_enabled,
+        "Repetitions": core.rep_detect_enabled,
+        "SEEOrder": core.see_order_enabled,
+        "SEEPrune": core.see_prune_enabled, "Mobility": core.mobility_enabled,
+        "PartialDepth": lambda: search.PARTIAL_DEPTH,
+        "FFAPartialDepth": lambda: search.FFA_PARTIAL_DEPTH,
+        "TimeFraction": lambda: round(search.NEXT_DEPTH_FRACTION * 100),
+        "FFATimeFraction": lambda: round(search.FFA_NEXT_DEPTH_FRACTION * 100),
+        "MultiPV": lambda: engine.multipv, "Hash": lambda: engine.hash_mb}
+    # The function of the C library that each of them has to call. Reading a
+    # switch back is not enough: a setter and a getter that are wrong together
+    # agree with each other.
+    calls_c = {
+        "Killers": "killers", "History": "history", "PVS": "pvs",
+        "LMR": "lmr", "LMP": "lmp", "LazyEval": "lazy_eval",
+        "QSEvasions": "qs_evasions", "NullMove": "null_move", "RFP": "rfp",
+        "FFAKillers": "ffa_killers", "FFALMR": "ffa_lmr",
+        "FFALMP": "ffa_lmp", "FFAPointsGoal": "ffa_points_goal",
+        "FFARepPoints": "ffa_rep_points",
+        "FFAMateAtOnce": "ffa_mate_at_once", "FFATT": "ffa_tt",
+        "Repetitions": "rep_detect", "SEEOrder": "see_order",
+        "SEEPrune": "see_prune", "Mobility": "mobility"}
+    # These travel in pairs and have no getters.
+    pairs = {"tt_set_lmr_params": ("LMRMinDepth", "LMRMinMove"),
+             "tt_set_lmp_params": ("LMPMaxDepth", "LMPBase"),
+             "tt_set_null_params": ("NullMoveMinDepth", "NullMoveR"),
+             "tt_set_rfp_params": ("RFPMaxDepth", "RFPMargin")}
+    covered = set(getters) | {n for names in pairs.values() for n in names}
+    check("every check and spin option is in this test",
+          covered == set(declared), repr(covered ^ set(declared)))
+
+    def state():
+        return {name: get() for name, get in getters.items()}
+
+    base = state()
+    check("the defaults `uci` declares are the engine's",
+          all(str(v).lower() == declared[n][1] for n, v in base.items()),
+          repr([n for n, v in base.items()
+                if str(v).lower() != declared[n][1]]))
+    wrong = []
+    try:
+        for name in getters:
+            new = (7 if declared[name][0] == "spin"
+                   else "false" if base[name] else "true")
+            say(name, new)
+            now = state()
+            if ({k for k in now if now[k] != base[k]} != {name}
+                    or str(now[name]).lower() != str(new)):
+                wrong.append((name, new, now[name]))
+            say(name, declared[name][1])
+        check("a value moves its own switch and no other",
+              not wrong and state() == base, repr(wrong))
+
+        # The library is swapped for one that only notes its calls.
+        calls = []
+
+        class Notes:
+            def __getattr__(self, name):
+                def call(*values):
+                    if name.startswith(("tt_set_", "tt_alloc")):
+                        calls.append((name, values))
+                    return 1
+                return call
+
+        real, core._lib = core._lib, Notes()
+        try:
+            wrong = []
+            for name in getters:
+                want = [("tt_set_" + calls_c[name], (v,)) for v in (1, 0)] \
+                    if name in calls_c else []
+                del calls[:]
+                if name in calls_c:
+                    say(name, "true")
+                    say(name, "false")
+                elif name == "Hash":
+                    say(name, 7)
+                    want = [("tt_alloc", (7,))]
+                else:
+                    say(name, declared[name][1])
+                if calls != want:
+                    wrong.append((name, list(calls)))
+            check("each option calls its own function of the C library",
+                  not wrong, repr(wrong))
+            wrong = []
+            for setter, names in pairs.items():
+                default = [int(declared[n][1]) for n in names]
+                for i, name in enumerate(names):
+                    want = list(default)
+                    want[i] += 1
+                    del calls[:]
+                    say(name, want[i])
+                    say(name, default[i])
+                    if calls != [(setter, tuple(want)),
+                                 (setter, tuple(default))]:
+                        wrong.append((name, list(calls)))
+            check("a search number lands in its own argument", not wrong,
+                  repr(wrong))
+        finally:
+            core._lib = real
+
+        # And from the setter into the tree: another value searches other
+        # nodes, the default brings the old count back.
+        core.unload_net()
+        board = start_board("modern", MODE_TEAMS)
+        for token in ("h2h3", "b7c7", "g13g12", "m8l8"):
+            game.play_token(board, token)
+
+        def nodes():
+            core.clear_hash()
+            return core.search(board, 5).nodes
+
+        want, dead = nodes(), []
+        for name, value in (("LMRMinDepth", 5), ("LMRMinMove", 12),
+                            ("LMPMaxDepth", 1), ("LMPBase", 20),
+                            ("NullMoveMinDepth", 5), ("NullMoveR", 1),
+                            ("RFPMaxDepth", 1), ("RFPMargin", 700)):
+            say(name, value)
+            other = nodes()
+            say(name, declared[name][1])
+            if other == want or nodes() != want:
+                dead.append((name, other))
+        check("each search number reaches the tree and is restored", not dead,
+              "%d nodes by default, %r" % (want, dead))
+    finally:
+        for name, (_kind, default) in declared.items():
+            say(name, default)
+
+
 def test_protocol_inputs():
     section("inputs the protocol must not act on")
     if not HAVE_C:
@@ -6559,6 +6722,7 @@ def main():
     run(test_protocol_contracts)
     run(test_match_strict)
     run(test_stale_library)
+    run(test_option_wiring)
     run(test_protocol_inputs)
     run(test_bench_tooling)
     if args.crosscheck:
