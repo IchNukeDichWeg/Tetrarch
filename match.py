@@ -240,6 +240,7 @@ class UciEngine:
         # No net means the throwaway hand eval. One binary, two evals, so the
         # NNUE-vs-hand A/B differs by exactly this line.
         self._send("setoption name Net value %s" % (net if net else "none"))
+        self.optional = ("setup",) if net else ("setup", "net")
         # Arbitrary per-side options, so a new search toggle is A/B-able
         # without editing this file again.
         for name, value in opts:
@@ -270,9 +271,11 @@ class UciEngine:
         self._send("isready")
         self._wait_for("readyok")
         for line in self.seen:
-            # Every engine gets Setup, and one without that option plays the
-            # position it is sent all the same.
-            if "unknown option" in line and line.lower().endswith("setup"):
+            # Every engine gets Setup, and `Net none` when no net was named.
+            # One without these options plays the position it is sent all the
+            # same.
+            if "unknown option" in line and \
+                    line.lower().split()[-1] in self.optional:
                 continue
             if line.startswith("info string") and \
                     any(word in line for word in COMPLAINTS):

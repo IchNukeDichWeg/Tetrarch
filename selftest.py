@@ -5041,8 +5041,8 @@ def test_match_strict():
                      "    w = line.split()\n"
                      "    if w[:1] == ['uci']: print('uciok', flush=True)\n"
                      "    if w[:1] == ['isready']: print('readyok', flush=True)\n"
-                     "    if w[:3] == ['setoption', 'name', 'Setup']:"
-                     " print('info string unknown option: Setup', flush=True)\n")
+                     "    if w[:1] == ['setoption']:"
+                     " print('info string unknown option:', w[2], flush=True)\n")
         engine = match.UciEngine("%s %s" % (sys.executable, plain), "classic",
                                  MODE_TEAMS)
         try:
@@ -5051,8 +5051,16 @@ def test_match_strict():
         except RuntimeError as exc:
             plays = str(exc)
         engine.close()
-        check("an engine without a Setup option is accepted",
+        check("an engine without a Setup or Net option is accepted",
               plays == "accepted", plays)
+        try:
+            match.UciEngine("%s %s" % (sys.executable, plain), "classic",
+                            MODE_TEAMS, net=v5).close()
+            plays = "accepted"
+        except RuntimeError as exc:
+            plays = str(exc)
+        check("but not when a net was named for it",
+              "unknown option: Net" in plays, plays)
     check("the wait follows the instrument",
           [round(match.move_timeout(go) - match.MOVE_GRACE, 3) for go in
            ("go movetime 200", "go rtime 5000 btime 9000 rinc 0 binc 0")]
