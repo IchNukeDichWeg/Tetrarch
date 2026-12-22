@@ -215,7 +215,7 @@ search now scores finished games and repetitions by the points, and the engine p
 net-ffa3, trained on 299,943 games scored that way. net-ffa1 is no longer the net FFA
 plays. v11 also has 15 bug fixes and a faster core.
 
-Not yet built: multithreading, full bitboards, and quiescence in FFA. An opening book landed for both modes; the FFA one is committed at
+Not yet built: multithreading and full bitboards. Quiescence in FFA is built, and off until it is measured at fixed time. An opening book landed for both modes; the FFA one is committed at
 `books/`.
 
 ## License and credit

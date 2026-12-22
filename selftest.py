@@ -1101,8 +1101,8 @@ SEARCH_PINS = {
 MINIMAX_POSITIONS = 90
 
 #: Sparse FFA positions compared against the paranoid oracle. Cheaper than the
-#: Teams comparison -- the FFA search has no quiescence, so neither does the
-#: oracle -- and the boards are thinner, so this can afford to be larger.
+#: Teams comparison -- the FFA search has no quiescence by default, so neither
+#: does the oracle -- and the boards are thinner, so this can afford to be larger.
 FFA_POSITIONS = 120
 
 
@@ -3160,6 +3160,7 @@ SEARCH_TOGGLES = (
     # The rule itself (RULES.md 7); off is the search from before it. No A/B yet.
     ("FFAMateAtOnce", core.set_ffa_mate_at_once, core.ffa_mate_at_once_enabled,
      "ffa", True),
+    ("FFAQuiesce", core.set_ffa_quiesce, core.ffa_quiesce_enabled, "ffa", False),
 )
 
 
@@ -3403,11 +3404,38 @@ def _probe_net():
     return os.path.join(here, "nets", names[-1])
 
 
+class _TooBig(Exception):
+    pass
+
+
+def _bounded_reference(b, depth, most, root=None, ply=0):
+    """reference_paranoid, or None once it has asked for `most` evaluations.
+    With FFAQuiesce it follows every capture, and on some boards that does not
+    end in any useful time."""
+    real, asked = search._eval_for, [0]
+
+    def counted(board, persp):
+        asked[0] += 1
+        if asked[0] > most:
+            raise _TooBig()
+        return real(board, persp)
+
+    search._eval_for = counted
+    try:
+        return search.reference_paranoid(b, b.turn if root is None else root,
+                                         depth, ply,
+                                         game.claimant(b) is not None)
+    except _TooBig:
+        return None
+    finally:
+        search._eval_for = real
+
+
 def _paranoid_job(index):
     """One seeded sparse FFA position against the unpruned paranoid oracle.
 
     The FFA path shares none of the Teams heuristics -- no killers, no LMR,
-    no LMP, no SEE pruning, no quiescence -- except through its own FFA*
+    no LMP, no SEE pruning, no quiescence except through its own FFA*
     toggles; the inexact ones (FFALMP, FFALMR: default on) are off here,
     like INEXACT_TOGGLES for the Teams oracle, so a promoted one cannot
     blind this comparison.
@@ -3436,6 +3464,7 @@ def _paranoid_job(index):
     tested = bad = elim = acc_bad = 0
     # A quarter runs on the old mate rule, so both sides of the toggle are held.
     core.set_ffa_mate_at_once(index % 8 < 6)
+    core.set_ffa_quiesce(index % 3 == 0)
     for depth in (1, 2) if heavy else (1, 2, 3):
         core.clear_hash()
         got = core.search(b, depth).score
@@ -3452,11 +3481,15 @@ def _paranoid_job(index):
                     core.search(b, depth)
                 if core.nnue_acc_matches(b) is not True:
                     acc_bad += 1
-        want = search.reference_paranoid(b.copy(), b.turn, depth)
+        want = _bounded_reference(b.copy(), depth,
+                                  400 if index % 3 == 0 else 10 ** 9)
+        if want is None:
+            break
         if got != want:
             bad += 1
         tested += 1
     core.set_ffa_mate_at_once(True)
+    core.set_ffa_quiesce(False)
     for setter, was in restore:
         setter(was)
     # Did any line in this position actually eliminate somebody? Counted so
@@ -3495,6 +3528,132 @@ def _has_elimination(b, depth):
         if hit:
             return True
     return False
+
+
+def _en_passant_board(rng):
+    """Red has just moved a pawn two squares and that checks Yellow, who may
+    take it en passant. Red is to move, so a pass of Red ends that chance."""
+    while True:
+        b = Board(MODE_FFA)
+        start = rng.choice([q for q in SQUARES
+                            if rank_of(q) == 1 and 3 <= file_of(q) <= 10])
+        landed = start + 32
+        king, pawn = landed + 16 + rng.choice((-1, 1)), landed + rng.choice((-1, 1))
+        b.sq[start] = make_piece(RED, PAWN)
+        b.sq[king], b.sq[pawn] = make_piece(YELLOW, KING), make_piece(YELLOW, PAWN)
+        free = [q for q in SQUARES if not b.sq[q] and q not in (start + 16, landed)]
+        rng.shuffle(free)
+        for c in (RED, BLUE, GREEN):
+            b.sq[free.pop()] = make_piece(c, KING)
+            for _ in range(rng.randrange(1, 4)):
+                b.sq[free.pop()] = make_piece(c, rng.choice((QUEEN, ROOK)))
+        b.turn = RED
+        b.find_kings()
+        b.recompute_key()
+        if any(fast.in_check(b, c) for c in (RED, BLUE, GREEN)):
+            continue
+        for m in fast.gen_legal(b):
+            if m & 255 == start and mv_to(m) == landed:
+                b.make(m)
+                b.fallen = -1
+                b.turn = RED
+                b.recompute_key()
+                return b
+
+
+def _leaf_job(index):
+    """Depth 0 of the FFA search with FFAQuiesce on: many small comparisons, on
+    boards with exchanges, kings that can be taken, dead seats and en passant.
+    Returns (compared, wrong, moved by quiescence, a king was there to take, a
+    pass that mates)."""
+    from tetrarch import nnue
+    if index % 2:
+        core.load_net(nnue.Net.load(_probe_net()))
+    else:
+        core.unload_net()
+    rng = random.Random(41000 + index)
+    restore = [(setter, getter()) for _n, setter, getter in FFA_INEXACT_TOGGLES]
+    for _n, setter, _g in FFA_INEXACT_TOGGLES:
+        setter(False)
+    core.set_ffa_mate_at_once(index % 8 < 6)
+    core.set_ffa_quiesce(True)
+    compared = moved = kings = passes = 0
+    wrong = []
+    try:
+        for number in range(60):
+            kind = number % 4
+            b = (_sparse_ffa(rng) if kind == 0 else
+                 _mating_ffa(rng) if kind == 1 else
+                 _king_shot_board(rng, MODE_FFA) if kind == 2 else
+                 _en_passant_board(rng))
+            before = (b.turn + 3) % 4
+            if b.alive[before] and b.kings[before] >= 0 \
+                    and fast.in_check(b, before):
+                continue                    # it cannot just have moved
+            for root in range(4):
+                if not b.alive[root]:
+                    continue
+                want = _bounded_reference(b.copy(), 0, 300, root, 1)
+                if want is None:
+                    continue
+                got = core.ffa_leaf(b, root)
+                compared += 1
+                moved += want != search._eval_for(b, root)
+                kings += kind == 2 and root == b.turn
+                if b.ep[b.turn] and game.next_out(b) is None:
+                    after = b.copy()
+                    after.turn, after.ep[b.turn] = (b.turn + 1) % 4, None
+                    after.recompute_key()
+                    passes += game.next_out(after) is not None
+                if got != want:
+                    wrong.append("%d, want %d, root %d: %s"
+                                 % (got, want, root, b.to_fen4()))
+    finally:
+        core.set_ffa_quiesce(False)
+        core.set_ffa_mate_at_once(True)
+        for setter, was in restore:
+            setter(was)
+    return compared, wrong, moved, kings, passes
+
+
+def test_ffa_quiesce(workers=1):
+    section("FFA quiescence against the reference")
+    if not HAVE_C:
+        return
+    results = pool_map(_leaf_job, list(range(48)), workers)
+    core.unload_net()
+    compared, moved, kings, passes = (sum(r[i] for r in results)
+                                      for i in (0, 2, 3, 4))
+    wrong = [w for r in results for w in r[1]]
+    check("depth 0 with captures below it agrees with the reference",
+          not wrong and compared > 3000 and moved > 800 and kings > 200
+          and passes > 10,
+          "%d compared, %d not the evaluation, %d with a king to take, %d where "
+          "a pass mates; %d wrong %r"
+          % (compared, moved, kings, passes, len(wrong), wrong[:1]))
+
+    # The root takes a king below depth 0 and that mates the next seat. Rare
+    # enough that the boards above have none.
+    wrong, asked = [], 0
+    core.set_ffa_quiesce(True)
+    try:
+        with ffa_exact():
+            for b, _m in _fallen_boards(40):
+                before = (b.turn + 3) % 4
+                if b.alive[before] and fast.in_check(b, before):
+                    continue                # it cannot just have moved
+                want = _bounded_reference(b.copy(), 0, 2000, b.turn, 1)
+                if want is None:
+                    continue
+                asked += 1
+                got = core.ffa_leaf(b, b.turn)
+                if got != want:
+                    wrong.append("%d, want %d: %s" % (got, want, b.to_fen4()))
+    finally:
+        core.set_ffa_quiesce(False)
+    check("and where the king it takes mates the next seat",
+          not wrong and asked >= 4, "%d boards, %d wrong %r"
+          % (asked, len(wrong), wrong[:1]))
 
 
 def test_ffa_search(workers=1):
@@ -6452,6 +6611,7 @@ def test_option_wiring():
         "FFAPointsGoal": core.ffa_points_goal_enabled,
         "FFARepPoints": core.ffa_rep_points_enabled,
         "FFAMateAtOnce": core.ffa_mate_at_once_enabled,
+        "FFAQuiesce": core.ffa_quiesce_enabled,
         "FFATT": core.ffa_tt_enabled,
         "Repetitions": core.rep_detect_enabled,
         "SEEOrder": core.see_order_enabled,
@@ -6472,7 +6632,8 @@ def test_option_wiring():
         "FFAKillers": "ffa_killers", "FFALMR": "ffa_lmr",
         "FFALMP": "ffa_lmp", "FFAPointsGoal": "ffa_points_goal",
         "FFARepPoints": "ffa_rep_points",
-        "FFAMateAtOnce": "ffa_mate_at_once", "FFATT": "ffa_tt",
+        "FFAMateAtOnce": "ffa_mate_at_once", "FFAQuiesce": "ffa_quiesce",
+        "FFATT": "ffa_tt",
         "Repetitions": "rep_detect", "SEEOrder": "see_order",
         "SEEPrune": "see_prune", "Mobility": "mobility"}
     # These travel in pairs and have no getters.
@@ -7249,6 +7410,7 @@ def main():
     run(test_rotation)
     run(test_eval)
     run(test_search, workers)
+    run(test_ffa_quiesce, workers)
     run(test_ffa_search, workers)
     run(test_search_toggles)
     run(test_ffa_points)

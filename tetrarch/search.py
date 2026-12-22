@@ -441,14 +441,46 @@ def _ffa_final(board, root, ply):
     return FFA_RANK_CP[half_wins]
 
 
+#: FFA_QS_PLIES in src/c/tetrarch.c, beside ffa_quiesce, which says the rules.
+FFA_QS_PLIES = 6
+
+
+def _ffa_quiesce(board, root, depth, ply, claimable):
+    """FFA quiescence, unpruned, in check or not."""
+    me = board.turn
+    values = [_eval_for(board, root)]
+    for m in gen.gen_legal(board):
+        victim = board.sq[(m >> 8) & 255]
+        owner = PC_COLOR[victim] if victim else 4
+        if owner > 3 or not board.alive[owner] or root not in (me, owner):
+            continue
+        u = board.make(m)
+        if not core.ffa_mate_at_once_enabled():
+            board.fallen = -1
+        values.append(reference_paranoid(board, root, depth - 1, ply + 1,
+                                         claimable))
+        board.unmake(m, u)
+    if me == root:
+        return max(values)
+    after = next((me + i) % 4 for i in (1, 2, 3, 4) if board.alive[(me + i) % 4])
+    if after != root:
+        passed = board.copy()
+        passed.turn, passed.ep[me], passed.fallen = after, None, -1
+        passed.recompute_key()
+        values.append(reference_paranoid(passed, root, depth, ply + 1,
+                                         claimable))
+    return min(values)
+
+
 def reference_paranoid(board, root, depth, ply=0, claimable=None):
     """The value the C FFA search must return: paranoid minimax, unpruned.
 
     Held in ROOT's terms the whole way down, so it maximises at root's nodes
-    and minimises at the other three (Korf 1991). No quiescence, matching the
-    C side. Elimination is not a terminal and spends no depth: a mated seat
-    leaves at once and a stalemated one on its turn, and each one shrinks the
-    alive mask, so it cannot recur more than three times (RULES.md 7). With
+    and minimises at the other three (Korf 1991). Quiescence below depth 0 only
+    with FFAQuiesce on, matching the C side. Elimination is not a terminal and
+    spends no depth: a mated seat leaves at once and a stalemated one on its
+    turn, and each one shrinks the alive mask, so it cannot recur more than
+    three times (RULES.md 7). With
     FFAMateAtOnce off a mated seat also waits for its turn.
 
     With FFAPointsGoal on the end of a game is scored through tetrarch.game,
@@ -481,7 +513,9 @@ def reference_paranoid(board, root, depth, ply=0, claimable=None):
             board.uneliminate(undo)
             return score
     if depth <= 0:
-        return _eval_for(board, root)
+        if not core.ffa_quiesce_enabled() or depth <= -FFA_QS_PLIES:
+            return _eval_for(board, root)
+        return _ffa_quiesce(board, root, depth, ply, claimable)
 
     legal = gen.gen_legal(board)
     if not legal:

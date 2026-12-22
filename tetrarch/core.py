@@ -275,6 +275,8 @@ def _declare(lib):
     for name in ("tt_ffa_next_mated", "tt_ffa_elimination_faults"):
         getattr(lib, name).restype = ctypes.c_int
         getattr(lib, name).argtypes = [ctypes.POINTER(TtBoard)]
+    lib.tt_ffa_leaf.restype = ctypes.c_int32
+    lib.tt_ffa_leaf.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int]
     lib.tt_ffa_check_disagreements.restype = ctypes.c_int
     lib.tt_ffa_check_disagreements.argtypes = [ctypes.POINTER(TtBoard),
                                                ctypes.c_int]
@@ -308,7 +310,7 @@ def _declare(lib):
     lib.tt_set_root_hint.argtypes = [ctypes.c_uint32]
     for name in ("null_move", "rfp", "ffa_killers", "ffa_lmr", "ffa_lmp",
                  "ffa_points_goal", "ffa_rep_points",
-                 "ffa_mate_at_once"):
+                 "ffa_mate_at_once", "ffa_quiesce"):
         getattr(lib, "tt_set_" + name).argtypes = [ctypes.c_int]
         getattr(lib, "tt_get_" + name).restype = ctypes.c_int
     lib.tt_set_null_params.argtypes = [ctypes.c_int, ctypes.c_int]
@@ -770,6 +772,17 @@ def ffa_mate_at_once_enabled():
     return bool(load().tt_get_ffa_mate_at_once())
 
 
+def set_ffa_quiesce(on):
+    """Follow captures below depth 0 in the FFA search. An opponent takes from
+    the root or passes. Default off, PENDING its A/B (docs/AB.md). The table
+    keeps scores from before the change: clear it."""
+    load().tt_set_ffa_quiesce(1 if on else 0)
+
+
+def ffa_quiesce_enabled():
+    return bool(load().tt_get_ffa_quiesce())
+
+
 def ffa_capture_table():
     """The C core's copy of RULES.md §8.1, so selftest can pin it against
     board.CAPTURE_POINTS rather than trust two hardcoded tables to agree."""
@@ -861,13 +874,21 @@ def search_makes():
     return int(load().tt_search_makes())
 
 
+def ffa_leaf(b, root):
+    """What an FFA search with this root scores `b` at depth 0, one ply below
+    the root. For selftest."""
+    lib = load()
+    lib.tt_set_rep_history((ctypes.c_uint64 * 1)(), 0)
+    return int(lib.tt_ffa_leaf(ctypes.byref(to_c(b)), root))
+
+
 def search_evals():
     """Evaluations performed by the last tt_search. Reset per search.
 
     In TEAMS, far below one per node: interior nodes recurse instead of
     evaluating, so it is essentially the quiescence leaves. In FFA it is close
-    to one per node -- the paranoid leaf evaluates directly and there is no
-    quiescence -- and it used to report 0 there, because the counter sat in
+    to one per node -- the paranoid leaf evaluates directly, and FFAQuiesce is
+    off by default -- and it used to report 0 there, because the counter sat in
     tt_eval_bounded, which that path never calls.
     """
     return int(load().tt_search_evals())

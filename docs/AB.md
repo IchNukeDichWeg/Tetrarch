@@ -2122,6 +2122,32 @@ budget. The generation box spends all of it, so the curve is shifted there and
 movetime 200 may genuinely reach deeper than 100 does. The deviation is
 recorded rather than assumed harmless.
 
+### FFA quiescence -- built 22.12.2026, default off, PENDING its A/B
+
+`FFAQuiesce`: at depth 0 the FFA search goes on with captures for up to six plies.
+Without it a leaf is the evaluation, also in the middle of an exchange, so
+a capture by the root seat on the last ply looks won. An opponent takes only
+from the root, or passes to the next one. The rules are at `ffa_quiesce` in
+`src/c/tetrarch.c`.
+
+All against the same tree with it off, 20,000 nodes, net-ffa3, the FFA book:
+
+| version | games | Elo |
+|---|---|---|
+| prototype, rules before 22.12.2026, net-ffa2 | about 2,000 | +63.59 ± 11.10 |
+| prototype, rules before 22.12.2026, net-ffa3 | about 2,000 | +64.88 ± 11.44 |
+| **a seat in check stands pat and takes like any other** | 500 | +19.71 ± 23.34 |
+| the same, new openings | 1,000 | **+30.30 ± 15.45** |
+| a seat in check searches all its moves | 500 | +8.34 ± 21.88 |
+| only the root does | 500 | +26.92 ± 22.81 |
+| the same, new openings | 1,000 | +31.94 ± 14.55 |
+| a seat in check is evaluated at once | 500 | −37.20 ± 20.79 |
+
+The bold version is in the tree. It gains about half of what the prototype did under
+the old rules; why was not measured. It costs depth: 320 book positions to depth 6
+take 24 to 29% more nodes with it (the median position 36 to 46%), at about the same
+speed. So the gain at fixed nodes is not one at fixed time until that is measured.
+
 ### FFA generation 1 -- CONFIRMED, +106.05 +/- 5.55
 
 The first FFA self-play dataset and the first net trained on it. Recorded now

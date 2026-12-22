@@ -4990,6 +4990,116 @@ static uint64_t paranoid_key(const TtBoard *b, int root)
     return k;
 }
 
+/* --- FFA quiescence (FFAQuiesce, default off, PENDING) ---------------------
+ *
+ * Without it an FFA leaf is the evaluation, also in the middle of an exchange:
+ * straight after a capture by the root seat it looks won. With it the line goes on with captures below depth 0, where
+ * paranoid counts the depth down to -FFA_QS_PLIES.
+ *
+ * - The seat to move may stand pat, or take. An opponent takes only from the
+ *   root, as the paranoid model has it. The root takes from every live seat.
+ * - An opponent may also pass, so that the next one can take. That costs no
+ *   depth, and nobody passes to the root.
+ * - A seat in check stands pat, passes and takes like any other. 500 games of
+ *   each version at 20,000 nodes against no quiescence, net-ffa3: this one
+ *   +19.71 +/- 23.34, all ways out of a check +8.34 +/- 21.88, those for the
+ *   root only +26.92 +/- 22.81, the evaluation at once -37.20 +/- 20.79. Over
+ *   1,000 more games the first and the third were level, and this one is the
+ *   simplest and the fastest of them.
+ * Every node of it is a paranoid node, so mates, claims, taken kings and seats
+ * that leave follow the same code as above depth 0. The table is not used, a
+ * node below depth 0 or behind a pass is not a position with a depth.
+ *
+ * Screens and state: docs/AB.md. */
+#define FFA_QS_PLIES 6
+static int use_ffa_quiesce = 0;
+
+void tt_set_ffa_quiesce(int on) { use_ffa_quiesce = on ? 1 : 0; }
+int tt_get_ffa_quiesce(void) { return use_ffa_quiesce; }
+
+static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
+                        int root, int ply);
+
+/* A node at depth <= 0. `in_chk` is only for the legality of the captures. */
+static int32_t ffa_quiesce(TtBoard *b, int depth, int32_t alpha, int32_t beta,
+                           int root, int ply, int in_chk)
+{
+    int me = b->turn, maximising = me == root, king0 = b->kings[me];
+    int npins = -1, ns, k, next = me;
+    int32_t best = eval_for(b, root), score;
+    Special *sp = special_buf[ply];
+    Pin pins[8];
+    TtUndo u;
+
+    if (maximising) { if (best > alpha) alpha = best; }
+    else if (best < beta) beta = best;
+    if (alpha >= beta) return best;
+
+    /* Keep the captures that count: a live seat's piece, and for an opponent
+     * the root's. En passant is left out. */
+    ns = gen_caps(b, sp);
+    for (k = 0; k < ns; ) {
+        uint8_t victim = b->sq[MV_TO(sp[k].move)];
+        int owner = victim ? P.pc_color[victim] : 4;
+        if (owner > 3 || !b->alive[owner] || (!maximising && owner != root)) {
+            sp[k] = sp[--ns];
+            continue;
+        }
+        sp[k].key = SP_KEY(capture_score(b, sp[k].move)
+                           + (MV_PROMO(sp[k].move) ? 1 << 15 : 0), sp[k].idx);
+        k++;
+    }
+    while (ns) {
+        uint32_t m;
+        int skip, at = 0;
+        for (k = 1; k < ns; k++) if (sp[k].key > sp[at].key) at = k;
+        m = sp[at].move;
+        sp[at] = sp[--ns];
+        if (npins < 0) npins = in_chk ? 0 : compute_pins(b, me, king0, pins);
+        skip = surely_legal(m, king0, pins, npins, in_chk);
+        if (!skip && MV_FROM(m) == king0) {
+            if (king_step_attacked(b, m, me)) continue;
+            skip = 1;
+        }
+        tt_make(b, m, &u);
+        if (!skip && king0 >= 0 && tt_is_attacked(b, king0, me)) {
+            tt_unmake(b, m, &u);
+            continue;
+        }
+        via_move[ply + 1] = m;
+        via_victim[ply + 1] = u.victim_sq;
+        via_fallen[ply + 1] = (int8_t)ffa_fallen(b, &u, me);
+        score = paranoid(b, depth - 1, alpha, beta, root, ply + 1);
+        tt_unmake(b, m, &u);
+        if (search_aborted) return 0;
+        if (maximising) {
+            if (score > best) best = score;
+            if (best > alpha) alpha = best;
+        } else {
+            if (score < best) best = score;
+            if (best < beta) beta = best;
+        }
+        if (alpha >= beta) return best;
+    }
+    if (maximising) return best;
+    do next = (next + 1) & 3; while (!b->alive[next]);
+    if (next != root) {
+        NullUndo nu;
+        null_make(b, &nu);
+        /* 2: the pass ended an en passant chance. That may have been somebody's
+         * only way out of a check, so the mate test has to run again. */
+        null_into[ply + 1] = nu.ep_target >= 0 ? 2 : 1;
+        via_move[ply + 1] = 0;
+        via_fallen[ply + 1] = -1;
+        score = paranoid(b, depth, alpha, beta, root, ply + 1);
+        null_into[ply + 1] = 0;
+        null_unmake(b, &nu);
+        if (search_aborted) return 0;
+        if (score < best) best = score;
+    }
+    return best;
+}
+
 static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
                         int root, int ply)
 {
@@ -5003,6 +5113,7 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     int n, i, me = b->turn, legal = 0, quiets = 0, king0, npins, in_chk;
     int louds = 0, louds_seen = 0, lmp_on = 0, ns = 0, caps_;
     int checks = -1;             /* seats in check; -1 with the toggle off */
+    const int passed = null_into[ply];             /* only in ffa_quiesce */
     Special *sp;
     int maximising = (me == root);
     int32_t best;
@@ -5074,7 +5185,7 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
      * With the toggle off or no net, the static evaluation stands in for it.
      * The payment is not applied there: the evaluation reads point DIFFERENCES
      * only, and a payment every live seat receives moves none of them. */
-    if (use_repetitions && is_repetition(b, ply))
+    if (use_repetitions && !passed && is_repetition(b, ply))
         return use_ffa_rep_points && nn_loaded
              ? ffa_rank_cp[ffa_half_wins(b, root,
                                          ffa_draw_pay[ffa_alive_count(b)], -1)]
@@ -5083,7 +5194,7 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
 
     /* Same bound logic as the Teams search, and for the same reasons -- see
      * alphabeta. The one difference is the key. */
-    if (tt_table && use_ffa_tt) {
+    if (tt_table && use_ffa_tt && depth >= 0 && !passed) {
         probe = paranoid_key(b, root);
         slot = &tt_table[probe & tt_mask];
         if (slot->key == probe) {
@@ -5102,7 +5213,10 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     /* A mated seat is out before anybody moves (7). After the table probe: a
      * position that still has a mate to settle is never stored, so a hit has
      * none. Depth is not spent and nothing is stored, as at !legal below. */
-    if (use_ffa_mate_at_once && ply < MAX_DEPTH - 2) {
+    if (use_ffa_mate_at_once && passed == 1) {
+        chk_at[ply] = chk_at[ply - 1];      /* nothing moved: asked already */
+        checks = chk_at[ply];
+    } else if (use_ffa_mate_at_once && ply < MAX_DEPTH - 2) {
         int out = -1;
         checks = ffa_checks(b, chk_at[ply - 1], via_move[ply], via_victim[ply]);
         chk_at[ply] = (uint8_t)checks;
@@ -5118,7 +5232,14 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         }
     }
 
-    if (depth <= 0 || ply >= MAX_DEPTH - 2) return eval_for(b, root);
+    if (ply >= MAX_DEPTH - 2) return eval_for(b, root);
+    king0 = b->kings[me];
+    if (depth <= 0) {
+        if (!use_ffa_quiesce || depth <= -FFA_QS_PLIES) return eval_for(b, root);
+        in_chk = checks >= 0 ? checks >> me & 1
+                 : king0 >= 0 && tt_is_attacked(b, king0, me);
+        return ffa_quiesce(b, depth, alpha, beta, root, ply, in_chk);
+    }
 
     moves = search_buf[ply];
     /* -1 keeps the killer slots out of it unless FFAKillers is on; see the
@@ -5127,7 +5248,6 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     n = gen_list(b, moves, sp, &ns);
     ns = score_specials(b, moves, n, sp, ns, ttmove,
                         use_ffa_killers ? ply : -1, &caps_, &louds);
-    king0 = b->kings[me];
     in_chk = checks >= 0 ? checks >> me & 1
                          : king0 >= 0 && tt_is_attacked(b, king0, me);
     npins = -1;                  /* on first use, as in qsearch */
@@ -5403,4 +5523,27 @@ void tt_search(TtBoard *b, int depth, uint64_t node_limit, TtResult *out)
     out->depth = depth;
     out->aborted = search_aborted;
     out->completed = done;
+}
+
+/* The value of an FFA position at depth 0, as the search has it one ply below its
+ * root: quiescence with FFAQuiesce on, else the evaluation. `root` need not be the
+ * seat to move. For selftest, which can compare thousands of these with the
+ * reference in the time of a hundred searches. */
+int32_t tt_ffa_leaf(TtBoard *b, int root)
+{
+    int32_t score;
+    need_marker(b);
+    search_nodes = 0;
+    search_limit = (uint64_t)-1;
+    search_aborted = 0;
+    rep_keys[rep_root] = b->key;
+    nn_single_begin(b, root);
+    ffa_root_claimable = ffa_claimant(b) >= 0;
+    chk_at[0] = (uint8_t)ffa_checks(b, 0, 0, -1);
+    via_move[1] = 0;
+    via_victim[1] = -1;
+    via_fallen[1] = -1;
+    score = paranoid(b, 0, -INF_SCORE, INF_SCORE, root, 1);
+    nn_single_end();
+    return score;
 }
