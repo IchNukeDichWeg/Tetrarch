@@ -36,10 +36,10 @@ from . import game as game_rules
 TAG_RE = re.compile(r'\[\s*(\w+)\s*"(.*?)"\s*\]', re.DOTALL)
 COMMENT_RE = re.compile(r"\{.*?\}", re.DOTALL)
 MOVE_NUMBER_RE = re.compile(r"^\d+\.$")
-#: A token with two squares in it. One that MOVE_RE does not read is kept and
+#: A token with two squares in it, on the board or not. One that MOVE_RE does not read is kept and
 #: fails in replay() at its own ply: dropping it made the replay fail later, at
 #: a move that was fine.
-MOVE_LIKE_RE = re.compile(r"^[KQRBNP]?[a-n]\d{1,2}[-x][KQRBNP]?[a-n]\d")
+MOVE_LIKE_RE = re.compile(r"^[KQRBNP]?[a-z]\d{1,2}[-x][KQRBNP]?[a-z]\d")
 #: `Qf4xh2+`, `d2-d4`, `h7-h8=Q`, `h7-h8=D`, `O-O`. D is the 1-point queen of
 #: FFA (`PromoteTo=D`); `!` and `?` are annotation.
 MOVE_RE = re.compile(

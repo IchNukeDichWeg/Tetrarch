@@ -4268,7 +4268,8 @@ def test_match_ffa():
 
 #: (PGN4, the ply where its replay has to stop).
 UNREADABLE_PGN4 = tuple(('[Variant "Teams"]\n\n1. ' + text, ply) for text, ply in (
-    ("d2-d4 .. b8-c19 .. k13-k11", 1), ("d2-d4 ( b8-c8", 1), ("h7-h8=X", 0)))
+    ("d2-d4 .. b8-c19 .. k13-k11", 1), ("d2-d4 .. b8-q8 .. k13-k11", 1),
+    ("d2-d4 ( b8-c8", 1), ("h7-h8=X", 0)))
 
 
 def _foreign_pgn4():

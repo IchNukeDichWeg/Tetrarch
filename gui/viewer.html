@@ -212,7 +212,7 @@ function namedSetup(tags){
 
 const MOVE_RE = /^([KQRBNP])?([a-n](?:1[0-4]|[1-9]))([-x])([a-n](?:1[0-4]|[1-9]))(?:=([QRBNDqrbnd]))?([+#!?]*)$/;
 // Two squares in it, so it is a move and not a note. pgn4.py has the same test.
-const MOVE_LIKE_RE = /^[KQRBNP]?[a-n]\d{1,2}[-x][KQRBNP]?[a-n]\d/;
+const MOVE_LIKE_RE = /^[KQRBNP]?[a-z]\d{1,2}[-x][KQRBNP]?[a-z]\d/;
 const TERMS = {"#":"checkmate", R:"resign", T:"timeout", S:"stalemate", D:"draw"};
 
 // The movetext without its ( ... ) side lines, which can be nested. One that is
