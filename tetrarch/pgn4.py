@@ -36,9 +36,10 @@ from . import game as game_rules
 TAG_RE = re.compile(r'\[\s*(\w+)\s*"(.*?)"\s*\]', re.DOTALL)
 COMMENT_RE = re.compile(r"\{.*?\}", re.DOTALL)
 MOVE_NUMBER_RE = re.compile(r"^\d+\.$")
-#: A token with two squares in it. One that MOVE_RE does not read is an error,
-#: not a note: dropping it made the replay fail later, at a move that was fine.
-MOVE_LIKE_RE = re.compile(r"^[KQRBNP]?[a-n]\d{1,2}[-x]")
+#: A token with two squares in it. One that MOVE_RE does not read is kept and
+#: fails in replay() at its own ply: dropping it made the replay fail later, at
+#: a move that was fine.
+MOVE_LIKE_RE = re.compile(r"^[KQRBNP]?[a-n]\d{1,2}[-x][KQRBNP]?[a-n]\d")
 #: `Qf4xh2+`, `d2-d4`, `h7-h8=Q`, `h7-h8=D`, `O-O`. D is the 1-point queen of
 #: FFA (`PromoteTo=D`); `!` and `?` are annotation.
 MOVE_RE = re.compile(
@@ -48,6 +49,8 @@ MOVE_RE = re.compile(
     r"(?P<to>[a-n](?:1[0-4]|[1-9]))"
     r"(?:=(?P<promo>[QRBNDqrbnd]))?"
     r"(?P<suffix>[+#!?]*)$")
+#: Stands in the token list for a side line without its closing parenthesis.
+UNCLOSED = "("
 #: A seat leaving the game, written where its move would be.
 TERMINATORS = {"#": "checkmate", "R": "resign", "T": "timeout",
                "S": "stalemate", "D": "draw"}
@@ -161,16 +164,17 @@ def parse(text):
         if MOVE_RE.match(token) or token.upper().startswith("O-O"):
             tokens.append(token)
             continue
-        if MOVE_LIKE_RE.match(token):
-            raise Pgn4Error("cannot read move %r" % token, ply=len(tokens),
-                            token=token)
+        if MOVE_LIKE_RE.match(token) or token == UNCLOSED:
+            tokens.append(token)
+            continue
         # Anything else is annotation noise; keep going rather than refuse a
         # game because a field we have not seen was added.
     return Game(tags, tokens, start, mode, setup)
 
 
 def _strip_variations(body):
-    """The movetext without its ( ... ) side lines, which can be nested."""
+    """The movetext without its ( ... ) side lines, which can be nested. One
+    that is never closed leaves UNCLOSED at the end, where replay() stops."""
     out, depth = [], 0
     for ch in body:
         if ch == "(":
@@ -181,7 +185,7 @@ def _strip_variations(body):
         elif not depth:
             out.append(ch)
     if depth:
-        raise Pgn4Error("a variation is opened with ( and never closed")
+        out.append(" %s " % UNCLOSED)
     return "".join(out)
 
 

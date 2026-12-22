@@ -212,10 +212,11 @@ function namedSetup(tags){
 
 const MOVE_RE = /^([KQRBNP])?([a-n](?:1[0-4]|[1-9]))([-x])([a-n](?:1[0-4]|[1-9]))(?:=([QRBNDqrbnd]))?([+#!?]*)$/;
 // Two squares in it, so it is a move and not a note. pgn4.py has the same test.
-const MOVE_LIKE_RE = /^[KQRBNP]?[a-n]\d{1,2}[-x]/;
+const MOVE_LIKE_RE = /^[KQRBNP]?[a-n]\d{1,2}[-x][KQRBNP]?[a-n]\d/;
 const TERMS = {"#":"checkmate", R:"resign", T:"timeout", S:"stalemate", D:"draw"};
 
-// The movetext without its ( ... ) side lines, which can be nested.
+// The movetext without its ( ... ) side lines, which can be nested. One that is
+// never closed leaves a "(" token, and the replay stops there.
 function stripVariations(body){
   let out = "", depth = 0;
   for (const ch of body){
@@ -223,8 +224,7 @@ function stripVariations(body){
     else if (ch === ")" && depth){ depth--; out += " "; }
     else if (!depth) out += ch;
   }
-  if (depth) throw new Error("a variation is opened with ( and never closed");
-  return out;
+  return depth ? out + " ( " : out;
 }
 
 function parsePgn4(text){
@@ -264,7 +264,7 @@ function parsePgn4(text){
     if (!tok || /^\d+\.$/.test(tok)) continue;
     if (TERMS[tok]) { tokens.push(tok); continue; }
     if (MOVE_RE.test(tok) || /^O-O(-O)?[+#!?]*$/i.test(tok)) tokens.push(tok);
-    else if (MOVE_LIKE_RE.test(tok)) throw new Error("cannot read move " + tok);
+    else if (MOVE_LIKE_RE.test(tok) || tok === "(") tokens.push(tok);
   }
   return {tags, tokens, start, setup,
           mode: variant.startsWith("ffa") || variant.startsWith("free") ? "ffa" : "teams"};

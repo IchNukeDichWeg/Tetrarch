@@ -4232,6 +4232,11 @@ def test_match_ffa():
           abs(match.Z95 - 1.96) < 1e-9, "%r" % (match.Z95,))
 
 
+#: (PGN4, the ply where its replay has to stop).
+UNREADABLE_PGN4 = tuple(('[Variant "Teams"]\n\n1. ' + text, ply) for text, ply in (
+    ("d2-d4 .. b8-c19 .. k13-k11", 1), ("d2-d4 ( b8-c8", 1), ("h7-h8=X", 0)))
+
+
 def _foreign_pgn4():
     """(ours, as another site writes it) for one FFA game with a promotion:
     the promotion as =D, a side line and an annotation."""
@@ -4327,6 +4332,12 @@ def test_js_replay():
                   "py_setup": pgn4.parse(ours).setup,
                   "frames": [key(f) for f in frames]})
 
+    for text, ply in UNREADABLE_PGN4:
+        shown, _ = pgn4.replay(pgn4.parse(text), limit=ply)
+        cases.append({"setup": "unreadable", "pgn4": text, "breaks": True,
+                      "py_setup": pgn4.parse(text).setup,
+                      "frames": [key(f) for f in shown]})
+
     path = os.path.join(SCRATCH, "tetrarch-js-cases.json")
     with open(path, "w") as fh:
         json.dump(cases, fh)
@@ -4390,14 +4401,17 @@ def test_pgn4():
     check("a variation, an annotation and =D replay like our own file",
           "=D" in foreign and "(" in foreign and got == want,
           "%d and %d frames" % (len(got), len(want)))
+    # With the ply, so a viewer can still show the moves before it.
     refused = []
-    for text in ("1. d2-d4 .. b8-c19", "1. d2-d4 ( b8-c8", "1. h7-h8=X"):
+    for text, ply in UNREADABLE_PGN4:
         try:
-            pgn4.parse('[Variant "Teams"]\n\n' + text)
+            pgn4.replay(pgn4.parse(text))
             refused.append((text, False))
-        except pgn4.Pgn4Error:
-            refused.append((text, True))
-    check_all("an unreadable move is an error, not a note", refused)
+        except pgn4.Pgn4Error as exc:
+            refused.append((text, exc.ply == ply))
+    check_all("an unreadable move is an error at its own ply", refused)
+    check("and a word with a dash is a note", pgn4.parse(
+        '[Variant "Teams"]\n\n1. d2-d4 f3-knight').tokens == ["d2-d4"])
 
     # Terminators are seat eliminations, not moves (§9).
     ended = pgn4.parse(WIKIBOOK_PGN4 + "4. R .. T\n")

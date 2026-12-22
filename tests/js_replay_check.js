@@ -62,7 +62,10 @@ for (const c of cases) {
     continue;
   }
   const out = sandbox.replay(game);
-  if (out.error) {
+  // A game with an unreadable move: the frames before it, and an error.
+  if (c.breaks) {
+    if (!out.error) failures.push(`${c.setup}: replayed without an error`);
+  } else if (out.error) {
     failures.push(`${c.setup}: replay error: ${out.error}`);
     continue;
   }
