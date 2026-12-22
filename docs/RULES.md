@@ -326,10 +326,11 @@ opportunity ends when *X* is to move again.
 > owning seat's next move, exactly as both reference engines do. All four entries are
 > Zobrist-hashed.
 >
-> **An eliminated seat has no next move**, so the entry alone would stay open for the
-> rest of an FFA game. The generators therefore ignore the offer of a seat that is not
-> alive. A seat is eliminated when it is to move, which is when its offer ends anyway.
-> **ASSUMPTION:** a seat that resigns out of turn loses its offer at once too.
+> **An eliminated seat has no next move**, so its offer ends where that move would have
+> been: when the turn passes over the seat. A seat that is mated between two turns (§7)
+> leaves its offer open until then, and the seats that move before it can still take the
+> pawn. The pawn is a dead piece by that time and pays nothing (§9.1).
+> `Board.pass_turn` and `pass_turn` in the C core clear it.
 
 ### 5.2 Geometry -- two squares, not one
 
@@ -531,6 +532,23 @@ regardless of how many opponents attack it.
 **[C] Checkmate eliminates that player; the game continues.** "The game ends when
 three players are eliminated." [cc-help]
 
+**A checkmated player leaves at once**, on whoever's turn. Every player is tested after
+every move, so a mate counts even when others move before the mated player would, and
+nobody can break it for them. A **stalemated** player leaves when their own turn comes;
+until then another player's move can free them.
+
+> When one move mates two players, they are taken out in turn order, starting after the
+> player who moved, and the board is looked at again after each one. The first to leave
+> takes their attacks with them, so the second may not be mated any more.
+> `game.next_out` is the rule; `ffa_next_mated` in the C core is the search's copy, and
+> gui/viewer.html has one of its own because it replays games without a server.
+>
+> Until after v11 the engine tested a player only when their turn came. In 168 of 869
+> mates (19%) in recorded games the +20 went to a player who had not given the mate, and
+> 10 mated players were rescued. FFA results and training data from before the change
+> cannot be pooled with later ones, and an old move list can stop being legal where a
+> rescued player moves again.
+
 **[C] The winner is the player with the most points**, not the last one standing. The
 goal is to finish with more points than your opponents [cc-terms], and a player who is
 out keeps the points they scored. Surviving is worth only what it lets you score.
@@ -599,7 +617,7 @@ and the king/spare-king values.
 
 | Event | Points |
 |-------|--------|
-| Checkmating an opponent | **+20** to the mating player |
+| Checkmating an opponent | **+20** to the player whose move gave the mate, whichever piece gives the check |
 | Being stalemated (stalemating oneself) | **+20** to the **stalemated** player |
 | Stalemating a dead-king-walking (§9.2) | **+10** to *each* remaining active player |
 | Draw -- threefold repetition, insufficient material, or 50-move | **+10** to each active player |
@@ -922,7 +940,7 @@ Tetrarch's own perft numbers for both setups, both modes, to depth 5, are record
 | 8 | `PromoteTo=D` in FFA `RuleVariants` | **ASSUMPTION: `D` is §4.2's 1-point queen.** The PGN4 readers accept `=D` as that promotion. Not checked against a real FFA export with a promotion in it | 4.2 |
 | 6 | Per-piece capture values rest on chess.com only | Two pages agree verbatim; Wikibook has no table | 8.1 |
 | 7 | Which FEN4 castling array is "kingside" for a king-left seat | **ASSUMPTION: short side.** Only affects chess.com interop | 6.3 |
-| 10 | Which seat is credited the +20 when a checkmated seat is checked by more than one | **ASSUMPTION: the last mover** -- the nearest live seat walking backwards. "Checkmating an opponent" names one player and no source says who when several are checking. The last mover is the move that ended the game for that seat, and it agrees with the checking seat in every ordinary mate. `Board.eliminate` and `ffa_award_elimination` both implement it; selftest pins them | 8.2 |
+| ~~10~~ | ~~Which seat is credited the +20 when a checkmated seat is checked by more than one~~ | **CLOSED** -- the player whose move gave the mate, whichever piece checks. Mates are settled after every move, so that is the nearest live seat walking backwards from the seat to move. `Board.eliminate` and `ffa_award_elimination` both implement it; selftest pins them | 7, 8.2 |
 | 11 | Which piece the §8.3 multi-check bonus is credited to | **ASSUMPTION: the piece that moved.** The rule names one checker -- "with a queen" against "with any other piece" -- so what is counted is the kings the MOVED piece attacks, not every king in check afterwards. A discovered check by a third piece is not covered by the wording at any value, and neither is the rook of a castling move: only the king's destination is tested. Both are left uncredited rather than guessed at. A promoted queen counts as a queen, since the discount exists because a queen forks two lines without moving | 8.3 |
 | 8 | En passant onto an *occupied* skipped square | **ASSUMPTION: one move, captures both**, plain capture suppressed | 5.5 |
 

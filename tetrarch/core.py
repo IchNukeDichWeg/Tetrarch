@@ -285,6 +285,12 @@ def load(path=None):
         lib.tt_see.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_uint32]
         lib.tt_legality_disagreements.restype = ctypes.c_int
         lib.tt_legality_disagreements.argtypes = [ctypes.POINTER(TtBoard)]
+        for name in ("tt_ffa_next_mated", "tt_ffa_elimination_faults"):
+            getattr(lib, name).restype = ctypes.c_int
+            getattr(lib, name).argtypes = [ctypes.POINTER(TtBoard)]
+        lib.tt_ffa_check_disagreements.restype = ctypes.c_int
+        lib.tt_ffa_check_disagreements.argtypes = [ctypes.POINTER(TtBoard),
+                                                   ctypes.c_int]
         lib.tt_search_makes.restype = ctypes.c_uint64
         lib.tt_search_evals.restype = ctypes.c_uint64
         lib.tt_search_gens.restype = ctypes.c_uint64
@@ -314,7 +320,8 @@ def load(path=None):
         lib.tt_set_qs_evasions.argtypes = [ctypes.c_int]
         lib.tt_set_root_hint.argtypes = [ctypes.c_uint32]
         for name in ("null_move", "rfp", "ffa_killers", "ffa_lmr", "ffa_lmp",
-                     "ffa_points_goal", "ffa_rep_points"):
+                     "ffa_points_goal", "ffa_rep_points",
+                     "ffa_mate_at_once"):
             getattr(lib, "tt_set_" + name).argtypes = [ctypes.c_int]
             getattr(lib, "tt_get_" + name).restype = ctypes.c_int
         lib.tt_set_null_params.argtypes = [ctypes.c_int, ctypes.c_int]
@@ -672,6 +679,18 @@ def ffa_rep_points_enabled():
     return bool(load().tt_get_ffa_rep_points())
 
 
+def set_ffa_mate_at_once(on):
+    """Let the FFA search take a mated seat out as soon as it is mated, which
+    is the rule (RULES.md §7), instead of on that seat's own turn. Default ON.
+    Off is for measuring: the game follows the rule either way. PENDING, no A/B
+    yet."""
+    load().tt_set_ffa_mate_at_once(1 if on else 0)
+
+
+def ffa_mate_at_once_enabled():
+    return bool(load().tt_get_ffa_mate_at_once())
+
+
 def ffa_capture_table():
     """The C core's copy of RULES.md §8.1, so selftest can pin it against
     board.CAPTURE_POINTS rather than trust two hardcoded tables to agree."""
@@ -724,6 +743,26 @@ def see(b, move):
     returns 0 in FFA, where recapture order does not alternate."""
     cb = to_c(b)
     return int(load().tt_see(ctypes.byref(cb), move))
+
+
+def ffa_next_mated(b):
+    """The seat the FFA search would take out for a mate, or -1. The rule is
+    game.next_out."""
+    cb = to_c(b)
+    return int(load().tt_ffa_next_mated(ctypes.byref(cb)))
+
+
+def ffa_elimination_faults(b):
+    """Wrong keys, offers or boards from taking each live seat out and back."""
+    cb = to_c(b)
+    return int(load().tt_ffa_elimination_faults(ctypes.byref(cb)))
+
+
+def ffa_check_disagreements(b, depth=1):
+    """Moves after which the FFA search's carried set of checked seats differs
+    from a scan of every king, over the legal tree to `depth`. 0 is correct."""
+    cb = to_c(b)
+    return int(load().tt_ffa_check_disagreements(ctypes.byref(cb), depth))
 
 
 def legality_disagreements(b):

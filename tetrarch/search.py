@@ -429,9 +429,10 @@ def reference_paranoid(board, root, depth, ply=0, claimable=None):
 
     Held in ROOT's terms the whole way down, so it maximises at root's nodes
     and minimises at the other three (Korf 1991). No quiescence, matching the
-    C side. "No legal moves" is elimination rather than a terminal, and it
-    spends no depth -- each one shrinks the alive mask, so it cannot recur
-    more than three times (RULES.md 7).
+    C side. Elimination is not a terminal and spends no depth: a mated seat
+    leaves at once and a stalemated one on its turn, and each one shrinks the
+    alive mask, so it cannot recur more than three times (RULES.md 7). With
+    FFAMateAtOnce off a mated seat also waits for its turn.
 
     With FFAPointsGoal on the end of a game is scored through tetrarch.game,
     the code the match runner uses, so the C terminals are checked against the
@@ -455,6 +456,13 @@ def reference_paranoid(board, root, depth, ply=0, claimable=None):
         return -(MATE_SCORE - ply)
     if sum(board.alive) <= 1:
         return MATE_SCORE - ply
+    if core.ffa_mate_at_once_enabled():
+        out = game.next_out(board)
+        if out is not None and out[1] == "checkmate":
+            undo = board.eliminate(out[0])
+            score = reference_paranoid(board, root, depth, ply + 1, claimable)
+            board.uneliminate(undo)
+            return score
     if depth <= 0:
         return _eval_for(board, root)
 

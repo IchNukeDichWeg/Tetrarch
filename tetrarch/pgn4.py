@@ -21,6 +21,9 @@ Parsing is deliberately permissive, because the input is whatever a human
 pasted out of a real game: unknown tags are kept, comments and clock annotations
 are dropped, and the elimination markers (`#` checkmate, `R` resign, `T`
 timeout, `S` stalemate) are recorded rather than treated as moves.
+
+In FFA a checkmate has no marker of its own: the mated seat leaves between two
+turns (RULES.md 7), and replay() applies the rule after every move.
 """
 
 import re
@@ -257,6 +260,20 @@ def replay(game, limit=None):
     board = game.start.copy()
     frames = [_frame(board, None, None, 0)]
     terminations = []
+    marked = 0          # mates taken out here that no "#" token has named yet
+
+    def settle_mates(ply):
+        """Take out every seat that is mated now. A mate leaves at once (§7) and
+        the file has no token for it, only the move that gave it."""
+        nonlocal marked
+        while True:
+            out = game_rules.next_out(board)
+            if out is None or out[1] != "checkmate":
+                return
+            board.eliminate(out[0])
+            marked += 1
+            terminations.append({"ply": ply, "seat": SEAT_NAMES[out[0]],
+                                 "reason": "checkmate"})
 
     for ply, token in enumerate(game.tokens):
         if limit is not None and ply >= limit:
@@ -265,6 +282,16 @@ def replay(game, limit=None):
         # "+#" from it leaves nothing, so it fell through and was read as a
         # move. Unreachable until something wrote one.
         stripped = token.rstrip("+#!?") or token
+        settle_mates(ply)               # only a start position still has any
+        if marked and (stripped == "#"
+                       or stripped == "S" and gen.has_legal(board)):
+            # Our files up to v11 also wrote the mate as a token of its own,
+            # on the mated seat's turn. That seat has already left. It is an
+            # "S" when another seat had blocked the check by then, and the seat
+            # to move now is not the stalemated one.
+            marked -= 1
+            frames.append(_frame(board, None, token, ply + 1))
+            continue
         if stripped in TERMINATORS:
             terminations.append({"ply": ply, "seat": SEAT_NAMES[board.turn],
                                  "reason": TERMINATORS[stripped]})
@@ -280,22 +307,21 @@ def replay(game, limit=None):
                 board.eliminate(board.turn)
             else:
                 board.alive[board.turn] = False
-                board.turn = board.next_turn()
+                board.pass_turn()
                 board.recompute_key()
             frames.append(_frame(board, None, token, ply + 1))
             continue
-        # A FOREIGN export need not write the terminator -- chess.com does not
-        # -- and the start it names can already hold a stuck seat. Rather than
-        # refuse the next move for a seat that has no move list at all, apply
-        # §7 here, which is exactly what the missing token would have said.
-        # No frame is appended: nothing happened that the file recorded.
-        while not gen.gen_legal(board):
-            seat = board.turn
-            why = game_rules.eliminate_stuck(board)
-            if why is None:
+        # A FOREIGN export need not write the stalemate token, and the start it
+        # names can already hold a stuck seat. Rather than refuse the next move
+        # for a seat that has no move list at all, apply §7 here, which is
+        # exactly what the missing token would have said. No frame is appended:
+        # nothing happened that the file recorded.
+        while True:
+            out = game_rules.eliminate_stuck(board)
+            if out is None:
                 break
-            terminations.append({"ply": ply, "seat": SEAT_NAMES[seat],
-                                 "reason": why, "implied": True})
+            terminations.append({"ply": ply, "seat": SEAT_NAMES[out[0]],
+                                 "reason": out[1], "implied": True})
         try:
             move = resolve(board, token)
         except Pgn4Error as exc:
@@ -305,6 +331,7 @@ def replay(game, limit=None):
             exc.ply = ply
             raise
         board.make(move)
+        settle_mates(ply)
         frames.append(_frame(board, move, token, ply + 1))
 
     return frames, terminations
@@ -403,20 +430,21 @@ def write(start, moves, tags=None):
     tokens = []
 
     def cascade():
-        """Write a terminator for every seat that is stuck right now.
+        """Take out every seat that is stuck right now, and write a token for
+        each stalemate.
 
-        An FFA seat with no legal moves leaves the game, and the file has to
-        SAY so: readers advance past it on a standalone terminator token and
-        have no other way to know (§7). Without one, a replay plays the next
-        move for the wrong seat. A cascade is possible, hence the loop, and
-        `eliminate_stuck` refuses to remove the last seat standing, so a
-        one-seat position is a no-op.
+        A stalemated seat leaves instead of moving, so its token stands where
+        its move would (§7). A mated seat leaves between two turns and has no
+        place of its own in the list: the move that mated it says so, and a
+        reader applies the rule. Up to v11 a mate was a "#" token on the mated
+        seat's turn; replay still reads those files.
         """
         while True:
-            why = game_rules.eliminate_stuck(board)
-            if why is None:
+            out = game_rules.eliminate_stuck(board)
+            if out is None:
                 return
-            tokens.append("#" if why == "checkmate" else "S")
+            if out[1] == "stalemate":
+                tokens.append("S")
 
     # Once BEFORE the loop as well as after every make. A STARTING position
     # can already hold a stuck seat -- a book FEN4, a resumed position,

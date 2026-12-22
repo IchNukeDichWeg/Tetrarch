@@ -146,10 +146,14 @@ typedef struct {
     uint8_t cq[4];
 } TtBoard;
 
-/* What restoring an elimination needs: the key, and the points 8.2 moved. */
+/* What restoring an elimination needs: the key, the points 8.2 moved, the turn,
+ * and the en-passant offers that ended when the turn moved on. */
 typedef struct {
     uint64_t key;
     uint16_t points[4];
+    int16_t ep_target[4];
+    int16_t ep_victim[4];
+    uint8_t turn;
 } FfaUndo;
 
 typedef struct {
@@ -429,9 +433,9 @@ static int ep_offers(const TtBoard *b, int me, int *targets, int *victims)
     for (owner = 0; owner < 4; owner++) {
         int target, victim_sq;
         uint8_t victim, occupant;
-        /* An eliminated seat's offer is over: it ends when its owner is to
-         * move again, and that is the moment ffa_eliminate runs. */
-        if (owner == me || !b->alive[owner] || b->ep_target[owner] < 0) continue;
+        /* The owner may be out: a seat mated between two turns leaves its offer
+         * open until it would have moved, and pass_turn ends it there. */
+        if (owner == me || b->ep_target[owner] < 0) continue;
         target = b->ep_target[owner];
         victim_sq = b->ep_victim[owner];
         victim = b->sq[victim_sq];
@@ -754,6 +758,24 @@ static int ffa_capture_points(const TtBoard *b, uint8_t victim)
     return FFA_CAPTURE_POINTS[P.pc_type[victim]];
 }
 
+/* Hand the turn on from `from` to the next live seat, which is returned. A seat
+ * that is out never moves again, so its en-passant offer ends here, where it
+ * would have moved (5.1). The Zobrist terms of those offers go into `key`. */
+static int pass_turn(TtBoard *b, int from, uint64_t *key)
+{
+    int c, t = from;
+    for (c = 0; c < 4; c++) {
+        t = (t + 1) & 3;
+        if (b->alive[t]) break;
+        if (b->ep_target[t] >= 0) {
+            *key ^= P.zob_ep[t][b->ep_target[t]];
+            b->ep_target[t] = -1;
+            b->ep_victim[t] = -1;
+        }
+    }
+    return t;
+}
+
 void tt_make(TtBoard *b, uint32_t m, TtUndo *u)
 {
     search_makes++;
@@ -778,7 +800,7 @@ void tt_make(TtBoard *b, uint32_t m, TtUndo *u)
          * offers on one square, so the entry has to pass ep_offers' tests. */
         for (c = 0; c < 4; c++) {
             uint8_t v;
-            if (c == mover || !b->alive[c] || b->ep_target[c] != to) continue;
+            if (c == mover || b->ep_target[c] != to) continue;
             v = b->sq[b->ep_victim[c]];
             if (P.pc_type[v] != PAWN || P.pc_color[v] != c
                 || !is_enemy(b, v, mover)) continue;
@@ -915,12 +937,7 @@ void tt_make(TtBoard *b, uint32_t m, TtUndo *u)
     if (P.pc_type[piece] == PAWN || captured || flag == F_EP) b->halfmove = 0;
     else b->halfmove++;
 
-    t = mover;
-    for (c = 0; c < 4; c++) {
-        t = (t + 1) & 3;
-        if (b->alive[t]) break;
-    }
-    b->turn = (uint8_t)t;
+    b->turn = (uint8_t)pass_turn(b, mover, &key);
     key ^= P.zob_turn[b->turn];
     b->key = key;
     if (nn) nn_acc_set_key(key);
@@ -4412,9 +4429,9 @@ double tt_bench_makeunmake(TtBoard *b, int iters)
  * -- and duplicates only the loop.
  *
  * Two rules make FFA simpler here than Teams, not harder (§7):
- *   - No legal move ELIMINATES that seat, checkmate and stalemate alike, and
- *     play continues with the rest. There is no "the game is over" branch to
- *     get wrong.
+ *   - A mated seat is out at once, on whoever's turn, and a stalemated one when
+ *     its turn comes. Play continues with the rest. There is no "the game is
+ *     over" branch to get wrong.
  *   - The game ends when three are eliminated, so the terminal test is "one
  *     seat alive", not a mate.
  *
@@ -4425,13 +4442,11 @@ double tt_bench_makeunmake(TtBoard *b, int iters)
 
 /* Who the +20 goes to when `seat` is eliminated (8.2).
  *
- * Stalemate is unambiguous: the stalemated seat is paid. Checkmate is not --
- * "checkmating an opponent" names one player, and in 4PC several seats can be
- * checking at once. No source settles it (14, open item 10), so the credit
- * goes to the LAST MOVER, the nearest live seat walking backwards. That is the
- * move that ended the game for `seat`, it agrees with the checking seat in
- * every ordinary mate, and it needs no extra state. Elimination cascades stay
- * correct because an eliminated seat never moved: it is skipped on the walk.
+ * Stalemate pays the stalemated seat. Checkmate pays the seat whose move gave
+ * the mate, whichever piece gives the check. Mates are settled after every
+ * move, so that seat is the last mover: the nearest live seat walking backwards
+ * from the seat to move. It needs no extra state, and a cascade stays correct
+ * because seats that are out are skipped on the walk.
  */
 static void ffa_award_elimination(TtBoard *b, int seat)
 {
@@ -4447,10 +4462,10 @@ static void ffa_award_elimination(TtBoard *b, int seat)
         b->points[seat] = (uint16_t)(b->points[seat] + FFA_ELIM_POINTS);
         return;
     }
-    t = seat;
+    t = b->turn;
     for (c = 0; c < 3; c++) {
         t = (t + 3) & 3;
-        if (b->alive[t]) {
+        if (b->alive[t] && t != seat) {
             b->points[t] = (uint16_t)(b->points[t] + FFA_ELIM_POINTS);
             return;
         }
@@ -4462,23 +4477,30 @@ static int ffa_alive_count(const TtBoard *b)
     return b->alive[0] + b->alive[1] + b->alive[2] + b->alive[3];
 }
 
-/* Take `seat` out of the game and hand the turn on. Returns what unmake needs.
- * Nothing moves on the board -- the seat's pieces stay as obstacles worth no
- * points (§9.1) -- so only the alive mask, the turn and the key change. */
+/* Take `seat` out of the game, and hand the turn on if it was that seat's.
+ * Returns what unmake needs. Nothing moves on the board -- the seat's pieces
+ * stay as obstacles worth no points (§9.1) -- so only the alive mask, the turn,
+ * the en-passant offers and the key change. */
 static void ffa_eliminate(TtBoard *b, int seat, FfaUndo *u)
 {
-    int c, t = seat;
     u->key = b->key;
+    u->turn = b->turn;
     memcpy(u->points, b->points, sizeof(u->points));
+    memcpy(u->ep_target, b->ep_target, sizeof(u->ep_target));
+    memcpy(u->ep_victim, b->ep_victim, sizeof(u->ep_victim));
     ffa_award_elimination(b, seat);
     b->alive[seat] = 0;
-    b->key ^= P.zob_alive[seat] ^ P.zob_turn[seat];
-    for (c = 0; c < 4; c++) {
-        t = (t + 1) & 3;
-        if (b->alive[t]) break;
+    b->key ^= P.zob_alive[seat];
+    if (b->turn == seat) {
+        b->key ^= P.zob_turn[seat];
+        if (b->ep_target[seat] >= 0) {
+            b->key ^= P.zob_ep[seat][b->ep_target[seat]];
+            b->ep_target[seat] = -1;
+            b->ep_victim[seat] = -1;
+        }
+        b->turn = (uint8_t)pass_turn(b, seat, &b->key);
+        b->key ^= P.zob_turn[b->turn];
     }
-    b->turn = (uint8_t)t;
-    b->key ^= P.zob_turn[t];
     /* Nothing moved, so the accumulator still describes this position exactly
      * -- but the key it is tagged with does not, which would make
      * nn_delta_on_for false for the whole subtree, stop tt_make maintaining
@@ -4502,9 +4524,187 @@ static void ffa_restore(TtBoard *b, int seat, const FfaUndo *u)
     if (nn_delta_on_for(b->key)) nn_acc_set_key(u->key);
     if (occ_ok && occ_key == b->key) occ_key = u->key;
     b->alive[seat] = 1;
-    b->turn = (uint8_t)seat;
+    b->turn = u->turn;
     b->key = u->key;
     memcpy(b->points, u->points, sizeof(b->points));
+    memcpy(b->ep_target, u->ep_target, sizeof(b->ep_target));
+    memcpy(b->ep_victim, u->ep_victim, sizeof(b->ep_victim));
+}
+
+/* FFAMateAtOnce: the search takes a mated seat out as soon as it is mated, as
+ * the rule says (7), and not when its turn comes. Off, the search believes the
+ * old rule: a mate is only seen on the mated seat's own turn, the seat that
+ * moved last before that is paid, and another seat can still break the mate.
+ * The game itself follows the rule either way, so off is for measuring.
+ * PENDING: no A/B yet. It costs 12% more instructions a node. */
+static int use_ffa_mate_at_once = 1;
+
+void tt_set_ffa_mate_at_once(int on) { use_ffa_mate_at_once = on ? 1 : 0; }
+int tt_get_ffa_mate_at_once(void) { return use_ffa_mate_at_once; }
+
+/* Which seats are in check at each ply of the line being searched, one bit a
+ * seat, and the move that led there. Asking tt_is_attacked for three kings at
+ * every leaf cost 36% more instructions a node; carrying the answer costs 12%
+ * (12 positions of book-ffa20k, net-ffa3, M5 Pro, the same node counts). */
+static uint8_t chk_at[MAX_DEPTH + 2];
+static uint32_t via_move[MAX_DEPTH + 2];     /* 0: no move, scan every king */
+static int16_t via_victim[MAX_DEPTH + 2];    /* the en-passant pawn, or -1 */
+
+/* Is `king` attacked along the line, or by the knight jump, that `x` lies on?
+ * The part of tt_is_attacked that a change on square `x` can alter. */
+static int attacked_through(const TtBoard *b, int king, int x, unsigned hm)
+{
+    int df = (x & 15) - (king & 15), dr = (x >> 4) - (king >> 4);
+    int af = df < 0 ? -df : df, ar = dr < 0 ? -dr : dr, d, t;
+    unsigned want, cl;
+    uint8_t p;
+
+    if (af && ar && af != ar) {
+        p = b->sq[x];
+        return af + ar == 3 && (att_class[p] & AC_KNIGHT) && (att_cbit[p] & hm);
+    }
+    d = (df > 0) - (df < 0) + 16 * ((dr > 0) - (dr < 0));
+    want = af && ar ? AC_DIAG : AC_ORTHO;
+    t = (king + d) & 255;
+    p = b->sq[t];
+    if (p) {
+        if (!(att_cbit[p] & hm)) return 0;
+        cl = att_class[p];
+        if (cl & (want | AC_KING)) return 1;
+        if (cl & AC_PAWN) {
+            const int32_t *tk = P.pawn_takes[P.pc_color[p]];
+            return tk[0] == -d || tk[1] == -d;
+        }
+        return 0;
+    }
+    do t = (t + d) & 255; while (!(p = b->sq[t]));
+    return (att_class[p] & want) && (att_cbit[p] & hm);
+}
+
+/* The seats in check after the legal move `m`, given those before it. A seat
+ * that was not in check can only be attacked through a square the move touched,
+ * and the mover is not in check. `m` = 0 scans every king. */
+static int ffa_checks(const TtBoard *b, int was, uint32_t m, int victim)
+{
+    int c, out = 0, mover = m ? P.pc_color[b->sq[MV_TO(m)]] : -1;
+    int full = !m || MV_FLAG(m) == F_CASTLE_SHORT || MV_FLAG(m) == F_CASTLE_LONG;
+    unsigned live = 0;
+    for (c = 0; c < 4; c++) if (b->alive[c]) live |= 1u << c;
+    for (c = 0; c < 4; c++) {
+        int k = b->kings[c];
+        unsigned hm = live & ~(1u << c);
+        if (!(live >> c & 1) || k < 0 || c == mover) continue;
+        if (full || (was >> c & 1) ? tt_is_attacked(b, k, c)
+            : attacked_through(b, k, MV_TO(m), hm)
+              || attacked_through(b, k, MV_FROM(m), hm)
+              || (victim >= 0 && attacked_through(b, k, victim, hm)))
+            out |= 1 << c;
+    }
+    return out;
+}
+
+/* ffa_checks against a scan of every king, over the legal moves here and the
+ * moves after each of them. 0 is correct; selftest walks games with it. */
+int tt_ffa_check_disagreements(TtBoard *b, int depth)
+{
+    uint32_t buf[MAX_MOVES];
+    TtUndo u;
+    int n = tt_gen_legal(b, buf), i, bad = 0, was = ffa_checks(b, 0, 0, -1);
+    for (i = 0; i < n; i++) {
+        tt_make(b, buf[i], &u);
+        bad += ffa_checks(b, was, buf[i], u.victim_sq)
+               != ffa_checks(b, 0, 0, -1);
+        if (depth > 1) bad += tt_ffa_check_disagreements(b, depth - 1);
+        tt_unmake(b, buf[i], &u);
+    }
+    return bad;
+}
+
+/* Is `seat`, which is in check, mated? Whoever is to move. */
+static int ffa_mated(TtBoard *b, int seat)
+{
+    uint32_t buf[MAX_MOVES];
+    uint64_t evade[4], was_key = b->key;
+    int king = b->kings[seat], was_turn = b->turn, i, n, found = 0;
+    TtUndo u;
+
+    /* The king steps away in nearly every case, and that needs no generator. */
+    for (i = 0; i < kg_n[king]; i++) {
+        int to = kg_to[king][i];
+        uint8_t p = b->sq[to];
+        if ((!p || P.pc_color[p] != seat)
+            && !king_step_attacked(b, MK_MOVE(king, to, F_NORMAL, 0), seat))
+            return 0;
+    }
+    /* The generator and make/unmake read b->turn. The accumulator keeps its old
+     * tag, so the trial moves below leave it alone; the occupancy moves with
+     * the key, or the generator would rebuild it here and again afterwards. */
+    if (seat != was_turn) {
+        b->turn = (uint8_t)seat;
+        b->key ^= P.zob_turn[was_turn] ^ P.zob_turn[seat];
+        if (occ_ok && occ_key == was_key) occ_key = b->key;
+    }
+    n = tt_gen_pseudo(b, buf);
+    compute_evasions(b, seat, king, evade);
+    for (i = 0; i < n && !found; i++) {
+        if (MV_FROM(buf[i]) == king || surely_illegal(buf[i], king, evade))
+            continue;                           /* no castling out of check */
+        tt_make(b, buf[i], &u);
+        found = !tt_is_attacked(b, king, seat);
+        tt_unmake(b, buf[i], &u);
+    }
+    if (seat != was_turn) {
+        if (occ_ok && occ_key == b->key) occ_key = was_key;
+        b->turn = (uint8_t)was_turn;
+        b->key = was_key;
+    }
+    return !found;
+}
+
+/* The next seat a mate takes out, or -1: game.next_out in C, without stalemate.
+ * `checks` is the seats in check. In turn order from the seat to move, and
+ * asked again after each removal, because a seat that leaves takes its attacks
+ * with it.
+ *
+ * `own_turn` = 0 leaves the seat to move to a caller that is about to try its
+ * moves anyway. It is still asked first when another seat turns out mated,
+ * since it goes first. */
+static int ffa_next_mated(TtBoard *b, int own_turn, int checks)
+{
+    int me = b->turn, i, mine = checks >> me & 1;
+    if (mine && own_turn && ffa_mated(b, me)) return me;
+    for (i = 1; i < 4; i++) {
+        int t = (me + i) & 3;
+        if (!(checks >> t & 1) || !ffa_mated(b, t)) continue;
+        return mine && !own_turn && ffa_mated(b, me) ? me : t;
+    }
+    return -1;
+}
+
+/* For selftest: ffa_next_mated from any position, against game.next_out. */
+int tt_ffa_next_mated(TtBoard *b)
+{
+    return ffa_next_mated(b, 1, ffa_checks(b, 0, 0, -1));
+}
+
+/* For selftest: take each live seat out and put it back. Counts a key that is
+ * not the recomputed one, an offer that outlived its seat's turn, and a board
+ * that does not come back byte for byte. 0 is correct. */
+int tt_ffa_elimination_faults(TtBoard *b)
+{
+    int c, bad = 0;
+    for (c = 0; c < 4; c++) {
+        TtBoard was = *b;
+        FfaUndo u;
+        if (!b->alive[c]) continue;
+        ffa_eliminate(b, c, &u);
+        bad += b->key != tt_recompute_key(b);
+        bad += c == was.turn && b->ep_target[c] >= 0;
+        bad += c != was.turn && b->ep_target[c] != was.ep_target[c];
+        ffa_restore(b, c, &u);
+        bad += memcmp(b, &was, sizeof(was)) != 0;
+    }
+    return bad;
 }
 
 /* On by default, matching the Teams search where the table is unconditional.
@@ -4652,6 +4852,7 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     uint64_t evade[4];
     int n, i, me = b->turn, legal = 0, quiets = 0, king0, npins, in_chk;
     int tail_sorted = 0, louds = 0, louds_seen = 0, lmp_on = 0, ns = 0;
+    int checks = -1;             /* seats in check; -1 with the toggle off */
     Special *sp;
     int maximising = (me == root);
     int32_t best;
@@ -4730,6 +4931,24 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         }
     }
 
+    /* A mated seat is out before anybody moves (7). After the table probe: a
+     * position that still has a mate to settle is never stored, so a hit has
+     * none. Depth is not spent and nothing is stored, as at !legal below. */
+    if (use_ffa_mate_at_once && ply < MAX_DEPTH - 2) {
+        int out = -1;
+        checks = ffa_checks(b, chk_at[ply - 1], via_move[ply], via_victim[ply]);
+        chk_at[ply] = (uint8_t)checks;
+        if (checks) out = ffa_next_mated(b, depth <= 0, checks);
+        if (out >= 0) {
+            FfaUndo eu;
+            via_move[ply + 1] = 0;
+            ffa_eliminate(b, out, &eu);
+            best = paranoid(b, depth, alpha, beta, root, ply + 1);
+            ffa_restore(b, out, &eu);
+            return best;
+        }
+    }
+
     if (depth <= 0 || ply >= MAX_DEPTH - 2) return eval_for(b, root);
 
     moves = search_buf[ply];
@@ -4749,7 +4968,8 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         tail_sorted = 1;
     }
     king0 = b->kings[me];
-    in_chk = king0 >= 0 && tt_is_attacked(b, king0, me);
+    in_chk = checks >= 0 ? checks >> me & 1
+                         : king0 >= 0 && tt_is_attacked(b, king0, me);
     npins = -1;                  /* on first use, as in qsearch */
     if (in_chk) compute_evasions(b, me, king0, evade);
 
@@ -4791,6 +5011,8 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
             continue;
         }
         legal++;
+        via_move[ply + 1] = moves[i];
+        via_victim[ply + 1] = u.victim_sq;
         if (use_ffa_lmr && quiet && !in_chk && legal > lmr_min_move
             && depth >= lmr_min_depth) {
             reduction = lmr_table[depth < MAX_DEPTH ? depth : MAX_DEPTH - 1]
@@ -4836,6 +5058,7 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
          * played, and each elimination strictly shrinks the alive mask, so
          * this can recurse at most three times. */
         FfaUndo eu;
+        via_move[ply + 1] = 0;
         ffa_eliminate(b, me, &eu);
         best = paranoid(b, depth, alpha, beta, root, ply + 1);
         ffa_restore(b, me, &eu);
@@ -4886,6 +5109,7 @@ static void tt_search_ffa(TtBoard *b, int depth, TtResult *out)
 
     nn_single_begin(b, me);
     ffa_root_claimable = ffa_claimant(b) >= 0;
+    chk_at[0] = (uint8_t)ffa_checks(b, 0, 0, -1);
     moves = search_buf[0];
     scores = order_buf[0];
     n = tt_gen_pseudo(b, moves);
@@ -4909,6 +5133,8 @@ static void tt_search_ffa(TtBoard *b, int depth, TtResult *out)
         }
         legal++;
         if (legal == 1) best_move = moves[i];
+        via_move[1] = moves[i];
+        via_victim[1] = u.victim_sq;
         score = paranoid(b, depth - 1, best, INF_SCORE, me, 1);
         tt_unmake(b, moves[i], &u);
         if (search_aborted) break;

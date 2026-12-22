@@ -396,6 +396,9 @@ class Engine:
         # (docs/AB.md).
         print("option name FFAPointsGoal type check default true")
         print("option name FFARepPoints type check default true")
+        # The rule: a mated seat leaves at once. Off is the old search, for
+        # measuring; the game itself follows the rule either way.
+        print("option name FFAMateAtOnce type check default true")
         # A draw the search is walking into has to score as one. Off is for
         # measuring the difference, not for playing.
         print("option name Repetitions type check default true")
@@ -501,6 +504,9 @@ class Engine:
             core.set_ffa_points_goal(_flag(value))
         elif name == "ffareppoints":
             core.set_ffa_rep_points(_flag(value))
+        elif name == "ffamateatonce":
+            core.set_ffa_mate_at_once(_flag(value))
+            core.clear_hash()       # the table holds the other rule's scores
         elif name in ("nullmovemindepth", "nullmover"):
             if name == "nullmovemindepth":
                 self.null_min_depth = _spin(name, value)

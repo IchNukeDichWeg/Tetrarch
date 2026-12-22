@@ -173,14 +173,30 @@ function parseFen4(fen){
       if (/^\d+$/.test(cell)) { file += parseInt(cell,10); continue; }
       if (cell === "x" || cell === "X") { file += 1; continue; }
       const dead = cell[0] === "d";
-      grid[rank][file] = {c: cell[0], t: cell[cell.length-1].toUpperCase(), dead};
+      // "drP" is a dead red pawn; plain "dP" does not say whose it was.
+      const c = dead && cell.length === 3 ? cell[1] : cell[0];
+      grid[rank][file] = {c, t: cell[cell.length-1].toUpperCase(), dead};
       file += 1;
     }
   }
   const dead = (meta[1]||"0,0,0,0").split(",").map(v => v.trim() === "1");
+  // A writer may leave the "d" off; the flag decides, as it does in board.py.
+  for (const row of grid) for (const p of row)
+    if (p && dead["rbyg".indexOf(p.c)]) p.dead = true;
   const points = (meta[4]||"0,0,0,0").split(",").map(v => parseInt(v,10)||0);
+  // Field 7 holds the en-passant offers and the rank pawns start on. Both decide
+  // whether a seat still has a move.
+  const extra = meta.slice(6).join("-");
+  const baseTag = /'pawnsBaseRank':\s*(\d+)/.exec(extra);
+  const epTag = /'enPassant':\s*\(([^)]*)\)/.exec(extra);
+  const ep = [null,null,null,null];
+  if (epTag) epTag[1].split(",").forEach((raw, i) => {
+    const m = /'?([a-n]\d+):([a-n]\d+)'?/.exec(raw);
+    if (m && i < 4) ep[i] = {target: parseSquare(m[1]), victim: parseSquare(m[2])};
+  });
   return {grid, turn: Math.max(0, SEATS.indexOf((meta[0]||"R").trim())),
-          alive: dead.map(d => !d), points};
+          alive: dead.map(d => !d), points, ep,
+          base: baseTag ? parseInt(baseTag[1], 10) : 2};
 }
 
 function startPosition(setup){
@@ -343,36 +359,187 @@ function applyMove(state, token){
   return {from, to};
 }
 
+// The next living seat. An en-passant offer of a seat that is out ends when the
+// turn passes over it, which is where that seat would have moved (§5.1).
 function nextSeat(state){
   let t = state.turn;
-  for (let i = 0; i < 4; i++){ t = (t+1) & 3; if (state.alive[t]) return t; }
+  for (let i = 0; i < 4; i++){
+    t = (t+1) & 3;
+    if (state.alive[t]) return t;
+    state.ep[t] = null;
+  }
   return state.turn;
+}
+
+// --- who is mated ----------------------------------------------------------
+// A mated seat leaves an FFA game at once (§7) and the file has no token for
+// it, so the replay has to see the mate itself. This finds one legal move or
+// none, and no more: castling out of check is illegal, and a promotion is a
+// pawn move like any other. selftest.py compares it with tetrarch/game.py.
+const PUSH = [[0,1], [1,0], [0,-1], [-1,0]];
+const STRAIGHT = [[0,1], [1,0], [0,-1], [-1,0]];
+const DIAGONAL = [[1,1], [1,-1], [-1,1], [-1,-1]];
+const KNIGHT_STEPS = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
+
+function pawnTakes(seat){
+  const [df, dr] = PUSH[seat];
+  return df ? [[df,1], [df,-1]] : [[1,dr], [-1,dr]];
+}
+
+// Every square the piece on (f,r) attacks, a blocked line up to its blocker.
+function attacksFrom(g, f, r){
+  const p = g[r][f], out = [];
+  const walk = (steps, far) => {
+    for (const [df, dr] of steps)
+      for (let x = f+df, y = r+dr; playable(x, y); x += df, y += dr){
+        out.push([x, y]);
+        if (!far || g[y][x]) break;
+      }
+  };
+  if (p.t === "N") walk(KNIGHT_STEPS, false);
+  else if (p.t === "P") walk(pawnTakes("rbyg".indexOf(p.c)), false);
+  else {
+    if (p.t !== "B") walk(STRAIGHT, p.t !== "K");
+    if (p.t !== "R") walk(DIAGONAL, p.t !== "K");
+  }
+  return out;
+}
+
+// Is this seat's king attacked? false for a seat without a king.
+function inCheck(g, seat){
+  const own = "rbyg"[seat];
+  let king = null;
+  for (let r = 0; r < N; r++) for (let f = 0; f < N; f++){
+    const p = g[r][f];
+    if (p && !p.dead && p.c === own && p.t === "K") king = [f, r];
+  }
+  if (!king) return false;
+  for (let r = 0; r < N; r++) for (let f = 0; f < N; f++){
+    const p = g[r][f];
+    if (p && !p.dead && p.c !== own
+        && attacksFrom(g, f, r).some(q => q[0] === king[0] && q[1] === king[1]))
+      return true;
+  }
+  return false;
+}
+
+function hasMove(st, seat){
+  const g = st.grid, own = "rbyg"[seat];
+  const free = (f, r) => playable(f, r) && !g[r][f];
+  const takes = (f, r) => g[r][f] && (g[r][f].dead || g[r][f].c !== own);
+  // Play it, look at the king, take it back. `victim` is the en-passant pawn.
+  const safe = (from, to, victim) => {
+    const p = g[from[1]][from[0]], q = g[to[1]][to[0]];
+    const v = victim && g[victim[1]][victim[0]];
+    g[from[1]][from[0]] = null;
+    if (victim) g[victim[1]][victim[0]] = null;
+    g[to[1]][to[0]] = p;
+    const ok = !inCheck(g, seat);
+    g[to[1]][to[0]] = q;
+    if (victim) g[victim[1]][victim[0]] = v;
+    g[from[1]][from[0]] = p;
+    return ok;
+  };
+  for (let r = 0; r < N; r++) for (let f = 0; f < N; f++){
+    const p = g[r][f];
+    if (!p || p.dead || p.c !== own) continue;
+    for (const to of attacksFrom(g, f, r)){
+      if (takes(to[0], to[1]) || (p.t !== "P" && !g[to[1]][to[0]])){
+        if (safe([f, r], to)) return true;
+      }
+      if (p.t !== "P") continue;
+      for (let i = 0; i < 4; i++){
+        const e = st.ep[i];
+        if (i === seat || !e || e.target[0] !== to[0] || e.target[1] !== to[1])
+          continue;
+        const v = g[e.victim[1]][e.victim[0]];
+        if (v && v.t === "P" && v.c === "rbyg"[i]
+            && (!g[to[1]][to[0]] || takes(to[0], to[1]))
+            && safe([f, r], to, e.victim)) return true;
+      }
+    }
+    if (p.t !== "P") continue;
+    const [df, dr] = PUSH[seat];
+    if (!free(f+df, r+dr)) continue;
+    if (safe([f, r], [f+df, r+dr])) return true;
+    // The rank a pawn starts on, counted from its own side.
+    const row = [r, f, 13-r, 13-f][seat];
+    if (row === st.base - 1 && free(f+2*df, r+2*dr)
+        && safe([f, r], [f+2*df, r+2*dr])) return true;
+  }
+  return false;
+}
+
+function leave(st, seat){
+  // Its pieces stay on the board as dead material and the rotation skips it.
+  for (const row of st.grid)
+    for (const p of row) if (p && p.c === "rbyg"[seat]) p.dead = true;
+  st.alive[seat] = false;
+  if (seat !== st.turn) return;
+  st.ep[seat] = null;
+  st.turn = nextSeat(st);
+}
+
+// Take out every seat that is mated now, in turn order from the seat to move,
+// starting over after each one because its attacks go with it. The seat that
+// just moved is not asked. Returns the seats.
+function settleMates(st){
+  const out = [];
+  for (;;){
+    if (st.alive.filter(Boolean).length <= 1) return out;
+    let mover = st.turn;
+    do mover = (mover+3) & 3; while (!st.alive[mover]);
+    let mated = -1;
+    for (let i = 0; i < 4 && mated < 0; i++){
+      const seat = (st.turn+i) & 3;
+      if (i && seat === mover) break;
+      if (st.alive[seat] && inCheck(st.grid, seat) && !hasMove(st, seat))
+        mated = seat;
+    }
+    if (mated < 0) return out;
+    leave(st, mated);
+    out.push(mated);
+  }
 }
 
 function replay(game){
   const st = {grid: game.start.grid.map(r => r.slice()), turn: game.start.turn,
               alive: game.start.alive.slice(), points: game.start.points.slice(),
-              ep: [null,null,null,null]};
+              base: game.start.base || 2,
+              ep: (game.start.ep || [null,null,null,null]).slice()};
   const frames = [snapshot(st, null, null)];
   const terms = [];
   let error = null;
+  let marked = 0;     // mates taken out here that no "#" token has named yet
+  const settle = () => {
+    if (game.mode !== "ffa") return;
+    for (const seat of settleMates(st)){
+      terms.push({seat: SEATS[seat], reason: TERMS["#"]});
+      marked++;
+    }
+  };
   for (const token of game.tokens){
     // `|| token`: a bare "#" is the checkmate terminator, and stripping the
     // suffix from it leaves an empty string that matches no term and no move.
     const bare = token.replace(/[+#!?]+$/, "") || token;
     try {
+      settle();                        // only a start position still has any
+      if (marked && (bare === "#" || (bare === "S" && hasMove(st, st.turn)))){
+        // Our files up to v11 also wrote the mate as a token of its own, on the
+        // mated seat's turn. That seat has already left. It is an "S" when
+        // another seat had blocked the check by then.
+        marked--;
+        frames.push(snapshot(st, null, token));
+        continue;
+      }
       if (TERMS[bare] !== undefined && !MOVE_RE.test(bare)){
         terms.push({seat: SEATS[st.turn], reason: TERMS[bare]});
-        // The seat leaves; its pieces stay on the board as dead material and
-        // the rotation skips it (§9).
-        for (const row of st.grid)
-          for (const p of row) if (p && p.c === "rbyg"[st.turn]) p.dead = true;
-        st.alive[st.turn] = false;
-        st.turn = nextSeat(st);
+        leave(st, st.turn);
         frames.push(snapshot(st, null, token));
         continue;
       }
       const mv = applyMove(st, token);
+      settle();
       frames.push(snapshot(st, mv, token));
     } catch (e){ error = e.message + " (at ply " + frames.length + ")"; break; }
   }

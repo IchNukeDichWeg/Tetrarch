@@ -1,4 +1,4 @@
-"""What happens when the seat to move has no legal moves.
+"""What happens when a seat has no legal moves.
 
 The two modes disagree completely, and every game loop -- the GUI, the match
 runner, data generation -- has to make the same call. It lives here once rather
@@ -6,10 +6,11 @@ than three times, because the failure mode of a second copy is a game that ends
 differently depending on which program is playing it.
 
 Teams ends at the first stuck seat: checkmating one opponent wins for the whole
-team, and stalemate is a draw (§7). FFA does not end -- the stuck seat is
-eliminated, its pieces stay on the board as obstacles worth nothing (§9.1), and
-the rest play on until one seat is left. The FFA winner is then the seat with
-the most POINTS, dead or alive, and not the seat still standing (§7).
+team, and stalemate is a draw (§7). FFA does not end -- a mated seat is
+eliminated at once and a stalemated one on its turn, its pieces stay on the
+board as obstacles worth nothing (§9.1), and the rest play on until one seat is
+left. The FFA winner is then the seat with the most POINTS, dead or alive, and
+not the seat still standing (§7).
 
 Section references (§n) are to docs/RULES.md.
 """
@@ -45,24 +46,55 @@ def result_text(board):
     return "%s tie on %d points" % (", ".join(names), top)
 
 
-def eliminate_stuck(board):
-    """FFA only: if the seat to move cannot move, take it out and say why.
+def next_out(board):
+    """The next seat to leave an FFA game as it stands: (seat, why), or None.
 
-    Returns "checkmate", "stalemate", or None when nothing happened. This is
-    the single place §7's rule is applied -- resolve() loops on it, and
-    pgn4.write consumes it to emit the terminator token a reader needs to
-    follow the same path.
+    A checkmated seat leaves at once, on whoever's turn. A stalemated one leaves
+    when its turn comes, because until then another seat's move can free it (§7).
 
-    Never eliminates the last seat standing: with one seat left the game is
-    already over, whether or not that seat has a move.
+    Mates go in turn order from the seat to move, and the caller asks again
+    after each removal: a seat that leaves takes its attacks with it, so the
+    next mate may be gone. The seat that just moved is not asked, since its move
+    cannot have left it in check.
+
+    Never names the last seat standing: with one seat left the game is already
+    over, whether or not that seat has a move.
     """
     if board.mode == MODE_TEAMS or sum(board.alive) <= 1:
         return None
-    if gen.has_legal(board):
-        return None
-    checked = gen.in_check(board, board.turn)
-    board.eliminate(board.turn)
-    return "checkmate" if checked else "stalemate"
+    turn = board.turn
+    mover = next((turn + back) % 4 for back in (3, 2, 1, 0)
+                 if board.alive[(turn + back) % 4])
+    for step in range(4):
+        seat = (turn + step) % 4
+        if step and seat == mover:
+            break
+        if board.alive[seat] and gen.in_check(board, seat) \
+                and not _can_move(board, seat):
+            return seat, "checkmate"
+    return None if gen.has_legal(board) else (turn, "stalemate")
+
+
+def _can_move(board, seat):
+    """Would `seat` have a legal move if it were its turn now?"""
+    turn = board.turn
+    board.turn = seat
+    try:
+        return gen.has_legal(board)
+    finally:
+        board.turn = turn
+
+
+def eliminate_stuck(board):
+    """Take out the seat next_out names. Returns (seat, why), or None.
+
+    This is the single place §7's rule is applied -- resolve() loops on it, and
+    pgn4 writes and reads games through it.
+    """
+    out = next_out(board)
+    if out is not None:
+        board.eliminate(out[0])
+    return out
 
 
 def resolve(board):
@@ -85,16 +117,16 @@ def resolve(board):
             return {"over": "last seat standing", "seat": leader(board),
                     "text": result_text(board)}
 
-        if gen.has_legal(board):
-            return None
-
         if board.mode == MODE_TEAMS:
+            if gen.has_legal(board):
+                return None
             over = "checkmate" if gen.in_check(board, board.turn) \
                 else "stalemate"
             return {"over": over, "seat": board.turn,
                     "text": "%s %s" % (over, SEAT_NAMES[board.turn])}
 
-        eliminate_stuck(board)
+        if eliminate_stuck(board) is None:
+            return None
 
 
 def claimant(board):

@@ -608,18 +608,42 @@ def test_ep_phantom_victim():
         check_all("refused: %s" % label,
                   [(k, v == []) for k, v in got.items()])
 
-    # An eliminated seat never moves again, so nothing cleared its offer and
-    # every other seat could take it for the rest of the game. From a real FFA
-    # game: Blue double-pushed to d4, was mated, and Red then played d3c4.
+    # A seat that is out never moves again, so its offer has to end where it
+    # would have moved. Blue double-pushed to d4 and is out; Red is to move and
+    # may still take, and once Red has moved the turn passes over Blue.
     dead = Board.from_fen4(EP_DEAD_OWNER, MODE_FFA)
     check("the dead-owner position still records Blue's offer",
           not dead.alive[BLUE] and dead.ep[BLUE] is not None)
-    check_all("refused: the offer of an eliminated seat",
-              [(k, v == []) for k, v in eps(dead).items()])
-    dead.alive[BLUE] = True
-    dead.recompute_key()
-    check_all("and the same offer stands while its owner is alive",
+    check_all("the offer of a seat that is out stands until its turn",
               [(k, v == ["d3c4"]) for k, v in eps(dead).items()])
+    move = next(m for m in fast.gen_legal(dead) if move_str(m) != "d3c4")
+    after = dead.copy()
+    undo = after.make(move)
+    left = after.copy()
+    left.recompute_key()
+    check("and ends when the turn passes over that seat",
+          after.turn == YELLOW and after.ep[BLUE] is None
+          and after.key == left.key)
+    if HAVE_C:
+        cb = core.CBoard(dead)
+        cb.make(move)
+        check("in C as well, with the same key",
+              cb.b.ep_target[BLUE] == -1 and cb.b.key == after.key)
+        cb.unmake(move)
+        check("and unmake brings it back", cb.b.key == dead.key
+              and cb.b.ep_target[BLUE] == dead.ep[BLUE][0])
+    after.unmake(move, undo)
+    check("Python unmake brings it back", after == dead)
+
+    # Mated between two turns, the owner leaves its offer open.
+    b = _mate_board({"m4": (RED, ROOK), "e6": (RED, ROOK), "n5": (BLUE, ROOK)},
+                    {GREEN: ("l10", "k10")}, {"k10": (GREEN, PAWN)})
+    b.eliminate(GREEN)
+    check("a seat taken out of turn keeps its offer",
+          b.turn == RED and b.ep[GREEN] is not None)
+    b.eliminate(RED)
+    check("one taken out on its turn does not hand it on",
+          b.turn == BLUE and b.ep[RED] is None and b.ep[GREEN] is not None)
 
 
 def test_multi_check():
@@ -1767,6 +1791,196 @@ def test_multipv_mate():
           many[0].score == MATE_SCORE - 1, str(many[0].score))
 
 
+def _mate_board(extra, ep=None, more=None):
+    """Red to move in FFA with the four kings far apart; `extra` completes it."""
+    pieces = {"h1": (RED, KING), "d2": (RED, PAWN), "a8": (BLUE, KING),
+              "g14": (YELLOW, KING), "k13": (YELLOW, PAWN), "n8": (GREEN, KING)}
+    pieces.update(extra)
+    pieces.update(more or {})
+    return position(pieces, turn=RED, mode=MODE_FFA, ep=ep)
+
+
+def _after(b, *tokens):
+    """A copy of `b` after these moves, settled the way a game runner does it."""
+    b = b.copy()
+    for token in tokens:
+        m = fast.find_legal(b, token)
+        assert m is not None, "%s is not legal in %s" % (token, b.to_fen4())
+        b.make(m)
+        game.resolve(b)
+    return b
+
+
+def test_ffa_mate_at_once():
+    section("FFA: a mated seat leaves at once (7, 8.2)")
+    dead = lambda b: [s for s in range(4) if not b.alive[s]]    # noqa: E731
+
+    # Red takes away Green's last squares; Blue and Yellow move before Green.
+    mate = _mate_board({"m4": (RED, ROOK), "e6": (RED, ROOK)})
+    b = _after(mate, "e6n6")
+    check("a mate is settled before the mated seat's turn",
+          dead(b) == [GREEN] and b.turn == BLUE)
+    check("and pays the seat that gave it, not the last one to move before it",
+          list(b.points) == [ELIM_POINTS, 0, 0, 0], "%r" % (list(b.points),))
+
+    # The same with a rook that can step in at n7: Green is in check on Blue's
+    # turn and stays.
+    held = _mate_board({"m4": (RED, ROOK), "e6": (RED, ROOK),
+                        "l7": (GREEN, ROOK)})
+    b = _after(held, "e6n6")
+    check("a check that can be answered takes nobody out", dead(b) == [])
+
+    # Stalemate is not settled until the turn comes: another move can free it.
+    stale = _mate_board({"d7": (RED, ROOK), "e9": (RED, ROOK),
+                         "l4": (RED, ROOK), "b4": (BLUE, PAWN)})
+    b = _after(stale, "l4m4", "b4c4")
+    check("a seat without a move that is not in check stays in", dead(b) == [])
+    b = _after(b, "k13k12")
+    check("until its own turn, and then it is paid itself",
+          dead(b) == [GREEN] and list(b.points) == [0, 0, 0, ELIM_POINTS],
+          "%r out, %r" % (dead(b), list(b.points)))
+
+    # Two at once. Seats are taken in turn order, and one that leaves takes its
+    # attacks with it.
+    one = _mate_board({"b5": (RED, ROOK), "e6": (RED, ROOK), "n5": (RED, ROOK),
+                       "m4": (BLUE, ROOK)})
+    b = _after(one, "e6a6")
+    check("a mate that rests on a seat taken out first is no mate",
+          dead(b) == [BLUE] and list(b.points) == [ELIM_POINTS, 0, 0, 0],
+          "%r out, %r" % (dead(b), list(b.points)))
+    both = _mate_board({"a5": (RED, ROOK), "e6": (RED, ROOK),
+                        "m4": (RED, ROOK), "b5": (GREEN, ROOK)})
+    b = _after(both, "e6n6")
+    check("and two mates by one move pay twice",
+          dead(b) == [BLUE, GREEN]
+          and list(b.points) == [2 * ELIM_POINTS, 0, 0, 0],
+          "%r out, %r" % (dead(b), list(b.points)))
+
+    # Out of turn: only the mask, the points and the key move, and all go back.
+    b = _mate_board({"m4": (RED, ROOK), "n6": (RED, ROOK)},
+                    ep={GREEN: ("l10", "k10")}, more={"k10": (GREEN, PAWN)})
+    b.turn = BLUE
+    b.recompute_key()
+    was = b.copy()
+    undo = b.eliminate(GREEN)
+    fresh = b.copy()
+    fresh.recompute_key()
+    check("an elimination out of turn keeps the turn and the key right",
+          b.turn == BLUE and b.key == fresh.key and b.points[RED] == ELIM_POINTS)
+    b.uneliminate(undo)
+    check("and it undoes exactly", b == was and b.key == was.key
+          and list(b.points) == list(was.points))
+
+    if not HAVE_C:
+        return
+    # The search carries the set of checked seats from ply to ply and looks only
+    # at the squares a move touched. Against a scan of every king.
+    def seats_differ(b):
+        """(C answers that differ, seats out), over every seat the rule takes."""
+        b, wrong, gone = b.copy(), 0, 0
+        while sum(b.alive) > 1:
+            out = game.next_out(b)
+            seat = out[0] if out and out[1] == "checkmate" else -1
+            wrong += core.ffa_next_mated(b) != seat
+            if seat < 0:
+                break
+            b.eliminate(seat)
+            gone += 1
+        return wrong, gone
+
+    bad = checked = other = faults = out_n = 0
+    for index in range(60):
+        rng = random.Random(71000 + index)
+        b = _mating_ffa(rng) if index % 2 else start_board(
+            SETUPS[index // 2 % len(SETUPS)], MODE_FFA)
+        for _ in range(12 if index % 2 else 90):
+            if game.resolve(b):
+                break
+            bad += core.ffa_check_disagreements(b)
+            checked += sum(fast.in_check(b, s) for s in range(4) if b.alive[s])
+            faults += core.ffa_elimination_faults(b)
+            b.make(_mating_move(b, rng) if index % 2
+                   else rng.choice(fast.gen_legal(b)))
+            wrong, gone = seats_differ(b)
+            other += wrong
+            out_n += gone
+    b = Board.from_fen4(EP_DEAD_OWNER, MODE_FFA)
+    bad += core.ffa_check_disagreements(b, 2)
+    faults += core.ffa_elimination_faults(b)
+    offer = b.copy()                    # Red's own offer, Red to move
+    offer.ep = [offer.ep[BLUE], None, None, None]
+    offer.recompute_key()
+    faults += core.ffa_elimination_faults(offer)
+    # A castling rook gives the check: two squares the move does not name.
+    b = position({"h1": (RED, KING), "k1": (RED, ROOK), "i14": (YELLOW, KING),
+                  "a8": (BLUE, KING), "n8": (GREEN, KING)}, turn=RED,
+                 mode=MODE_FFA, ck=(1, 0, 0, 0))
+    castle = b.copy()
+    castle.make(next(m for m in fast.gen_legal(b)
+                     if mv_flag(m) == F_CASTLE_SHORT))
+    bad += core.ffa_check_disagreements(b)
+    check("the carried checks match a scan of every king", bad == 0
+          and checked > 50 and fast.in_check(castle, YELLOW),
+          "%d wrong, %d checks met" % (bad, checked))
+    # `later` is `one` with Blue and Yellow exchanged, so that the seat to move
+    # is not mated and the order of the other two decides: Green first would
+    # take both out.
+    later = one.copy()
+    for sq in SQUARES:
+        if later.sq[sq] and PC_COLOR[later.sq[sq]] in (BLUE, YELLOW):
+            later.sq[sq] = make_piece(BLUE + YELLOW - PC_COLOR[later.sq[sq]],
+                                      PC_TYPE[later.sq[sq]])
+    later.find_kings()
+    later.recompute_key()
+    gone = []
+    for start, token in ((one, "e6a6"), (both, "e6n6"), (later, "e6a6")):
+        b = start.copy()
+        b.make(fast.find_legal(b, token))
+        wrong, n = seats_differ(b)
+        other += wrong
+        gone.append(n)
+    check("C takes out the seats the rule names, in its order",
+          other == 0 and out_n > 20 and gone == [1, 2, 1],
+          "%d differ, %d seats out" % (other, out_n))
+    check("an elimination in C keeps key and offers, and undoes exactly",
+          faults == 0, "%d faults" % faults)
+
+    # The search has to see the same thing. In `wins` Yellow is out and Red has
+    # 5 points, so the mate leaves two seats and a lead Red can claim: depth 1
+    # sees the win, and with the toggle off it cannot. (`both` is left out, its
+    # start position already holds a mate, which a host settles first.)
+    wins = mate.copy()
+    wins.alive[YELLOW] = False
+    wins.points = [5, 0, 0, 0]
+    wins.recompute_key()
+    check("FFAMateAtOnce default on", core.ffa_mate_at_once_enabled())
+    core.unload_net()
+    seen = {}
+    for name, board in (("mate", mate), ("held", held), ("stale", stale),
+                        ("one", one), ("wins", wins)):
+        for on in (True, False):
+            core.set_ffa_mate_at_once(on)
+            try:
+                with ffa_exact():
+                    for depth in (1, 2):
+                        core.clear_hash()
+                        got = core.search(board, depth).score
+                        want = search.reference_paranoid(board.copy(), RED,
+                                                         depth)
+                        seen[name, on, depth] = (got, want)
+            finally:
+                core.set_ffa_mate_at_once(True)
+    core.clear_hash()
+    wrong = ["%s on=%s d%d: %d, oracle %d" % (k + v)
+             for k, v in seen.items() if v[0] != v[1]]
+    check("the search matches the oracle on these positions, on and off",
+          not wrong, "; ".join(wrong[:3]))
+    check("and sees the mate a ply earlier than with the toggle off",
+          seen["wins", True, 1][0] == search.MATE_SCORE - 2
+          and seen["wins", False, 1][0] < 20000,
+          "%r, off %r" % (seen["wins", True, 1], seen["wins", False, 1]))
+
+
 def test_ffa_elimination():
     section("FFA elimination (7, 8.2)")
 
@@ -1782,9 +1996,8 @@ def test_ffa_elimination():
     check("the stalemate seed is still a stalemate",
           not fast.gen_legal(stale) and not fast.in_check(stale, stale.turn))
 
-    # 8.2, and the one part of it no source settles: which seat is credited
-    # when several are checking. Tetrarch pays the last mover -- the nearest
-    # live seat walking backwards (RULES.md 14, open item 10).
+    # 8.2: the seat whose move gave the mate is paid, and mates are settled
+    # after every move, so that is the nearest live seat walking backwards.
     seat = mate.turn
     expected = next((seat + back) % 4 for back in (3, 2, 1)
                     if mate.alive[(seat + back) % 4])
@@ -2159,7 +2372,7 @@ def test_ffa_points_toggles(workers):
 
 
 #: bench.py's per-position node counts with the default net and the default
-#: toggles -- the signature every bit-exact commit quotes (147,111). Pinned
+#: toggles -- the signature every bit-exact commit quotes (147,184). Pinned
 #: here so a dormant toggle that leaks into the default path fails the gate
 #: rather than a reviewer's arithmetic. Was 597,933 (49806 / 189492 / 111487)
 #: until SEE stopped letting a recapturing king be taken for free, then
@@ -2167,13 +2380,15 @@ def test_ffa_points_toggles(workers):
 #: then 424,923 until FFALMR did (14060 -> 3699), then 414,562 until RFP did
 #: (every Teams position), then 178,350 until NullMove did, then 146,019
 #: until LMP stopped pruning at nodes where every move so far loses to a mate
-#: (modern-16ply 44674 -> 45766).
-BENCH_PINS = [28786, 55988, 45766, 3699, 12872]
+#: (modern-16ply 44674 -> 45766), then 147,111 until the FFA search took
+#: mated seats out at once (classic-24ply-ffa 3699 -> 3772).
+BENCH_PINS = [28786, 55988, 45766, 3772, 12872]
 
 #: The pruning toggles built after the bench was pinned, each with the default
 #: its A/B gave it. (name, setter, getter, which bench positions it must move:
 #: "teams" or "ffa", default). None is exact except FFAKillers, which is
-#: ordering only and is checked against the oracle.
+#: ordering only, and FFAMateAtOnce, which changes what the exact value is. Both
+#: are checked against the oracle.
 SEARCH_TOGGLES = (
     # CONFIRMED at fixed nodes and movetime 200 (docs/AB.md).
     ("NullMove", core.set_null_move, core.null_move_enabled, "teams", True),
@@ -2182,6 +2397,9 @@ SEARCH_TOGGLES = (
     # CONFIRMED at fixed nodes and movetime 100 (docs/AB.md).
     ("FFALMR", core.set_ffa_lmr, core.ffa_lmr_enabled, "ffa", True),
     ("FFALMP", core.set_ffa_lmp, core.ffa_lmp_enabled, "ffa", True),
+    # The rule itself (RULES.md 7); off is the search from before it. No A/B yet.
+    ("FFAMateAtOnce", core.set_ffa_mate_at_once, core.ffa_mate_at_once_enabled,
+     "ffa", True),
 )
 
 
@@ -2376,6 +2594,46 @@ def _sparse_ffa(rng):
     return b
 
 
+def _mating_ffa(rng):
+    """FFA with every king on an edge and two or three heavy pieces a seat, so
+    that many moves mate somebody. No seat is mated yet and the mover can move."""
+    edge = [q for q in SQUARES if 0 in (file_of(q), rank_of(q))
+            or 13 in (file_of(q), rank_of(q))]
+    while True:
+        b = Board(MODE_FFA)
+        kings = rng.sample(edge, 4)
+        free = [q for q in SQUARES if q not in kings]
+        rng.shuffle(free)
+        for color in range(4):
+            b.sq[kings[color]] = make_piece(color, KING)
+            for _ in range(rng.choice((2, 3))):
+                b.sq[free.pop()] = make_piece(color, rng.choice((ROOK, QUEEN)))
+            for _ in range(2):
+                b.sq[free.pop()] = make_piece(color, PAWN)
+        b.turn = rng.randrange(4)
+        b.find_kings()
+        b.recompute_key()
+        if not any(fast.in_check(b, s) for s in range(4)) and fast.has_legal(b):
+            return b
+
+
+def _mating_move(b, rng):
+    """A legal move that mates a seat, out of turn if there is one, else any."""
+    legal = fast.gen_legal(b)
+    rng.shuffle(legal)
+    second = None
+    for m in legal:
+        u = b.make(m)
+        out = game.next_out(b)
+        early = out is not None and out[1] == "checkmate" and out[0] != b.turn
+        if out is not None and out[1] == "checkmate" and second is None:
+            second = m
+        b.unmake(m, u)
+        if early:
+            return m
+    return legal[0] if second is None else second
+
+
 def _probe_net():
     """Any shipped net; the comparison does not care which, only that the
     quantised path is the one being evaluated."""
@@ -2406,14 +2664,19 @@ def _paranoid_job(index):
     else:
         core.unload_net()
     rng = random.Random(9000 + index)
-    b = _sparse_ffa(rng)
+    # Every fifth board is full of mates; depth 3 costs the oracle too much
+    # there, and a mate shows at depth 1.
+    heavy = index % 5 == 0
+    b = _mating_ffa(rng) if heavy else _sparse_ffa(rng)
     if not fast.gen_legal(b):
-        return (0, 0, 0, 0)
+        return (0, 0, 0, 0, 0)
     restore = [(setter, getter()) for _n, setter, getter in FFA_INEXACT_TOGGLES]
     for _n, setter, _g in FFA_INEXACT_TOGGLES:
         setter(False)
     tested = bad = elim = acc_bad = 0
-    for depth in (1, 2, 3):
+    # A quarter runs on the old mate rule, so both sides of the toggle are held.
+    core.set_ffa_mate_at_once(index % 8 < 6)
+    for depth in (1, 2) if heavy else (1, 2, 3):
         core.clear_hash()
         got = core.search(b, depth).score
         # The FFA search queues accumulator deltas for the root seat alone,
@@ -2433,12 +2696,30 @@ def _paranoid_job(index):
         if got != want:
             bad += 1
         tested += 1
+    core.set_ffa_mate_at_once(True)
     for setter, was in restore:
         setter(was)
     # Did any line in this position actually eliminate somebody? Counted so
     # the section can prove it exercised the branch rather than assume it.
     elim = 1 if _has_elimination(b.copy(), 2) else 0
-    return (tested, bad, elim, acc_bad)
+    early = 1 if _has_early_mate(b.copy(), 1 if heavy else 2) else 0
+    return (tested, bad, elim, acc_bad, early)
+
+
+def _has_early_mate(b, depth):
+    """Does a line of `depth` plies mate a seat that is not next to move?"""
+    out = game.next_out(b)
+    if out is not None and out[0] != b.turn:
+        return True
+    if depth <= 0 or out is not None:
+        return False
+    for m in fast.gen_legal(b):
+        u = b.make(m)
+        hit = _has_early_mate(b, depth - 1)
+        b.unmake(m, u)
+        if hit:
+            return True
+    return False
 
 
 def _has_elimination(b, depth):
@@ -2544,6 +2825,9 @@ def test_ffa_search(workers=1):
     check("the sample reaches the elimination branch", elim > 0,
           "%d of %d positions had a seat run out of moves"
           % (elim, FFA_POSITIONS))
+    early = sum(r[4] for r in results)
+    check("and mates out of turn", early >= 5,
+          "%d of %d positions" % (early, FFA_POSITIONS))
     check("all four accumulators survive an FFA search with a net",
           sum(r[3] for r in results) == 0,
           "%d searches left a seat's accumulator stale"
@@ -3907,44 +4191,62 @@ def test_ffa_data():
             os.remove(path)
 
 
+#: Random FFA games that lose their first seat by a stalemate, by a mate on that
+#: seat's own turn, and by a mate out of turn: (seed, plies until then).
+FFA_EXIT_GAMES = {"S": (19, 527), "#": (21, 211), "early": (7, 123)}
+
+
+def _random_ffa_game(want, more=9):
+    """(start, moves, final board) of one FFA_EXIT_GAMES game, `more` plies past
+    the elimination."""
+    seed, plies = FFA_EXIT_GAMES[want]
+    rng = random.Random(seed)
+    b = start_board("classic", MODE_FFA)
+    moves = []
+    for ply in range(1, plies + more + 1):
+        moves.append(rng.choice(fast.gen_legal(b)))
+        b.make(moves[-1])
+        out = game.next_out(b)
+        if ply == plies:
+            kind = None if out is None else "S" if out[1] == "stalemate" \
+                else "#" if out[0] == b.turn else "early"
+            assert kind == want, "FFA_EXIT_GAMES[%r] now gives %r" % (want, out)
+        game.resolve(b)
+    return start_board("classic", MODE_FFA), moves, b
+
+
 def test_pgn4_ffa_elimination():
     section("PGN4 across an FFA elimination")
+    from tetrarch import pgn4
 
-    # A game that loses a seat, written and read back. Before this, write()
-    # emitted no terminator and kept advancing four seats a round, so every
-    # token after the first elimination was resolved from the wrong turn --
-    # the file was wrong, not merely unreadable.
-    rng = random.Random(11)
-    b = pgn4.start_board("classic", MODE_FFA)
-    start = b.copy()
-    played = []
-    while all(b.alive) and len(played) < 600:
-        m = rng.choice(fast.gen_legal(b))
-        played.append(m)
-        b.make(m)
-        game.resolve(b)
-    check("the sample game loses a seat", not all(b.alive),
-          "%d plies" % len(played))
-    for _ in range(9):                       # and keeps playing past it
-        legal = fast.gen_legal(b)
-        if not legal:
-            break
-        m = rng.choice(legal)
-        played.append(m)
-        b.make(m)
-        game.resolve(b)
+    # A game that loses a seat, written and read back. Without the rule on both
+    # sides every token after it is resolved from the wrong turn.
+    start = start_board("classic", MODE_FFA)
+    for want in ("S", "#", "early"):
+        start, played, b = _random_ffa_game(want)
+        text = pgn4.write(start, played, {"Event": "selftest"})
+        tokens = pgn4.parse(text).tokens
+        check("%s: write emits a token for a stalemate only" % want,
+              tokens.count("S") == (want == "S") and "#" not in tokens,
+              text[-200:])
+        frames, terms = pgn4.replay(pgn4.parse(text))
+        check("%s: replay records the elimination" % want, len(terms) == 1
+              and terms[0]["reason"] == ("stalemate" if want == "S"
+                                         else "checkmate"), "%r" % (terms,))
+        check("%s: the game round-trips exactly, points included" % want,
+              frames[-1]["fen4"] == b.to_fen4().replace("\n", ""),
+              "replayed %s\nplayed   %s"
+              % (frames[-1]["fen4"], b.to_fen4().replace("\n", "")))
 
-    text = pgn4.write(start, played, {"Event": "selftest"})
-    check("write emits a terminator token for the elimination",
-          any(tok in ("#", "S") for tok in text.split()), text[-200:])
-
-    frames, terms = pgn4.replay(pgn4.parse(text))
-    check("replay records the elimination", len(terms) == 1
-          and terms[0]["reason"] in ("checkmate", "stalemate"), "%r" % (terms,))
-    check("the game round-trips exactly, points included",
-          frames[-1]["fen4"] == b.to_fen4().replace("\n", ""),
-          "replayed %s\nplayed   %s"
-          % (frames[-1]["fen4"], b.to_fen4().replace("\n", "")))
+    # Files up to v11 carry the mate as a token on the mated seat's turn. It
+    # names a seat that has already left, so it changes nothing.
+    start, played, b = _random_ffa_game("#")
+    old = _v11_pgn4(start, played)
+    frames, terms = pgn4.replay(pgn4.parse(old))
+    check("a file with the old mate token replays the same",
+          "#" in pgn4.parse(old).tokens and len(terms) == 1
+          and frames[-1]["fen4"] == b.to_fen4().replace("\n", ""),
+          "%r" % (terms,))
 
     # A bare "#" is the checkmate terminator, and rstrip("+#") leaves nothing
     # of it. Both replayers read it as a move and refused the file.
@@ -4306,6 +4608,72 @@ def _foreign_pgn4():
     return ours, foreign
 
 
+def _pawn_escapes():
+    """(name, start, tokens) of FFA games whose last move checks Red out of turn
+    with exactly one way out: a double pawn step, and an en-passant capture."""
+    step = position({"d14": (BLUE, KING), "g14": (YELLOW, KING),
+                     "k14": (GREEN, KING), "h4": (RED, KING),
+                     "d2": (RED, PAWN), "j3": (BLUE, ROOK), "n5": (BLUE, ROOK),
+                     "a7": (YELLOW, ROOK)}, turn=YELLOW, mode=MODE_FFA)
+    take = position({"d14": (BLUE, KING), "k14": (YELLOW, KING),
+                     "n4": (GREEN, KING), "g9": (RED, KING),
+                     "d4": (RED, PAWN), "b5": (BLUE, PAWN),
+                     "a5": (YELLOW, BISHOP), "f13": (BLUE, ROOK),
+                     "h13": (BLUE, ROOK), "a8": (BLUE, ROOK),
+                     "a10": (YELLOW, ROOK)}, turn=BLUE, mode=MODE_FFA)
+    return (("a double step", step, ("a7a4",), "d2d4"),
+            ("en passant", take, ("b5d5", "a5b4"), "d4c5"))
+
+
+def _viewer_starts():
+    """(name, start FEN4, tokens): starts the viewer has to read as board.py does.
+
+    An offer of a seat that is out: Blue's pawn on d5 could be taken on c5, which
+    would answer Yellow's check, but Red's own move passed over Blue and ended
+    the offer. And a seat flagged out whose pieces carry no "d"."""
+    ended = position({"d14": (BLUE, KING), "k14": (YELLOW, KING),
+                      "n4": (GREEN, KING), "g9": (RED, KING),
+                      "d4": (RED, PAWN), "k2": (RED, PAWN), "d5": (BLUE, PAWN),
+                      "a5": (YELLOW, BISHOP), "f13": (GREEN, ROOK),
+                      "h13": (GREEN, ROOK), "a8": (GREEN, ROOK),
+                      "a10": (YELLOW, ROOK)}, turn=RED, mode=MODE_FFA,
+                     alive=(1, 0, 1, 1), ep={BLUE: ("c5", "d5")})
+    plain = _mate_board({"m4": (BLUE, ROOK), "e6": (RED, ROOK)})
+    plain.alive[BLUE] = False
+    plain.recompute_key()
+    return (("an offer that has ended", ended.to_fen4(), ("k2k3", "a5b4"), RED),
+            ("dead pieces without a d", plain.to_fen4().replace("db", "b"),
+             ("e6n6",), None))
+
+
+def _v11_pgn4(start, moves):
+    """The game with a "#" token on each mated seat's turn, as v11 wrote it."""
+    from tetrarch import pgn4
+    lines = pgn4.write(start, moves, {"Result": "*"}).split("\n\n", 1)[0]
+    b = start.copy()
+    tokens, owed = [], []
+    for m in moves:
+        tokens.append(pgn4.move_token(b, m))
+        mover = b.turn
+        b.make(m)
+        while True:
+            out = game.eliminate_stuck(b)
+            if out is None:
+                break
+            if out[1] == "stalemate":
+                tokens.append("S")
+            else:
+                owed.append(out[0])
+        for step in range(1, 4):
+            seat = (mover + step) % 4
+            if seat == b.turn:
+                break
+            if seat in owed:
+                owed.remove(seat)
+                tokens.append("#")
+    return lines + "\n\n" + " .. ".join(tokens) + "\n"
+
+
 def test_js_replay():
     section("standalone viewer replayer (gui/viewer.html)")
     import json
@@ -4367,6 +4735,92 @@ def test_js_replay():
     cases.append({"setup": "modern-4PC", "pgn4": tagged,
                   "py_setup": pgn4.parse(tagged).setup,
                   "frames": modern["frames"]})
+
+    # Every way a seat leaves, and a mate the way files up to v11 mark it. The
+    # viewer finds mates with its own small move test, so it needs many: boards
+    # full of heavy pieces, played by looking for a mate.
+    for want in ("S", "#", "early"):
+        start, moves, _b = _random_ffa_game(want)
+        for text in (pgn4.write(start, moves, {"Result": "*"}),
+                     _v11_pgn4(start, moves)):
+            frames, _ = pgn4.replay(pgn4.parse(text))
+            cases.append({"setup": "leaves " + want, "pgn4": text,
+                          "py_setup": pgn4.parse(text).setup,
+                          "frames": [key(f) for f in frames]})
+    for name, start, tokens, only in _pawn_escapes():
+        b, moves = start.copy(), []
+        for token in tokens:
+            moves.append(fast.find_legal(b, token))
+            b.make(moves[-1])
+        red = b.copy()
+        red.turn = RED
+        red.recompute_key()
+        check("Red's only way out is %s" % name, fast.in_check(b, RED)
+              and b.turn != RED and game.next_out(b) is None
+              and [move_str(m) for m in both_legal(red)] == [only],
+              "%r" % [move_str(m) for m in both_legal(red)])
+        text = pgn4.write(start, moves, {"Result": "*"})
+        frames, _ = pgn4.replay(pgn4.parse(text))
+        cases.append({"setup": name, "pgn4": text,
+                      "py_setup": pgn4.parse(text).setup,
+                      "frames": [key(f) for f in frames]})
+    for name, fen4, tokens, out in _viewer_starts():
+        fen4 = fen4.replace("\n", "")
+        start = Board.from_fen4(fen4, MODE_FFA)
+        b, moves = start.copy(), []
+        for token in tokens:
+            moves.append(fast.find_legal(b, token))
+            b.make(moves[-1])
+        check("%s: %s" % (name, "nobody leaves" if out is None
+                          else SEAT_NAMES[out] + " is mated"),
+              game.next_out(b) == (None if out is None else (out, "checkmate")),
+              "%r" % (game.next_out(b),))
+        text = pgn4.write(start, moves, {"Result": "*", "StartFen4": fen4})
+        frames, _ = pgn4.replay(pgn4.parse(text))
+        cases.append({"setup": name, "pgn4": text,
+                      "py_setup": pgn4.parse(text).setup,
+                      "frames": [key(f) for f in frames]})
+    # An old file with "S" for a seat that is mated by today's rule: Blue's
+    # bishop blocks the check before Green's turn, and Green still has no move.
+    start = _mate_board({"m4": (RED, ROOK), "e6": (RED, ROOK),
+                         "c9": (RED, ROOK), "k10": (BLUE, BISHOP)})
+    b = start.copy()
+    for token in ("e6n6", "k10n7", "g14f14"):
+        b.make(fast.find_legal(b, token))
+    check("the old S position is a stalemate on Green's turn", b.turn == GREEN
+          and not fast.in_check(b, GREEN) and not fast.has_legal(b))
+    text = pgn4.write(start, [])
+    old = text.rstrip("\n") + "\n1. Re6-n6# .. Bk10-n7+ .. Kg14-f14 .. S\n2. Kh1-g1\n"
+    frames, terms = pgn4.replay(pgn4.parse(old))
+    check("an old S token for a seat that has left is skipped",
+          [t["seat"] for t in terms] == ["G"] and frames[-1]["alive"]
+          == [True, True, True, False], "%r" % (terms,))
+    cases.append({"setup": "old S", "pgn4": old,
+                  "py_setup": pgn4.parse(old).setup,
+                  "frames": [key(f) for f in frames]})
+    lost = early = 0
+    for index in range(60):
+        rng = random.Random(61000 + index)
+        b = _mating_ffa(rng)
+        start, moves = b.copy(), []
+        for _ in range(8):
+            if game.resolve(b):
+                break
+            m = _mating_move(b, rng)
+            if mv_promo(m):                     # FEN4 frames cannot show it
+                break
+            moves.append(m)
+            b.make(m)
+            out = game.next_out(b)
+            early += out is not None and out[0] != b.turn
+        text = pgn4.write(start, moves, {"Result": "*"})
+        frames, terms = pgn4.replay(pgn4.parse(text))
+        lost += len(terms)
+        cases.append({"setup": "mates %d" % index, "pgn4": text,
+                      "py_setup": pgn4.parse(text).setup,
+                      "frames": [key(f) for f in frames]})
+    check("the sample mates seats, many of them out of turn",
+          lost >= 40 and early >= 20, "%d out, %d early" % (lost, early))
 
     # What another site writes and ours does not. The viewer has its own
     # reader, so it needs the same case.
@@ -5769,6 +6223,7 @@ def main():
     run(test_ffa_multipv_info)
     run(test_multipv_mate)
     run(test_ffa_elimination)
+    run(test_ffa_mate_at_once)
     run(test_game_endings)
     run(test_ffa_points_toggles, args.workers)
     run(test_ffa_multicheck)

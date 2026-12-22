@@ -682,20 +682,19 @@ class Board:
     # -- make / unmake -------------------------------------------------------
 
     def eliminate(self, seat):
-        """Take `seat` out of an FFA game and hand the turn on (§7).
+        """Take `seat` out of an FFA game, on its own turn or not (§7).
 
         Nothing moves: an eliminated seat's pieces stay on the board as
-        obstacles worth no points (§9.1), so only the alive mask, the turn, the
-        key and §8.2's award change. Returns an undo token for `uneliminate`.
+        obstacles worth no points (§9.1), so only the alive mask, §8.2's award,
+        the key and, when `seat` was to move, the turn change. Returns an undo
+        token for `uneliminate`.
 
-        Who the +20 goes to is settled for stalemate -- the stalemated seat --
-        and not settled for checkmate, where several seats can be checking at
-        once. Tetrarch credits the LAST MOVER, the nearest live seat walking
-        backwards: that is the move that ended the game for `seat`, it agrees
-        with the checking seat in every ordinary mate, and it needs no extra
-        state. Recorded as open item 10 in docs/RULES.md §14.
+        Stalemate pays the stalemated seat. Checkmate pays the seat whose move
+        gave the mate, whichever piece gives the check. Mates are settled after
+        every move (game.next_out), so that seat is the last mover: the nearest
+        live seat walking backwards from the seat to move.
         """
-        undo = (seat, self.turn, self.key, list(self.points))
+        undo = (seat, self.turn, self.key, list(self.points), self.ep)
         if self.mode == MODE_FFA:
             self.points = list(self.points)
             king = self.kings[seat]
@@ -711,27 +710,46 @@ class Board:
                 self.points[seat] += ELIM_POINTS
             else:
                 for back in (3, 2, 1):
-                    other = (seat + back) % 4
-                    if self.alive[other]:
+                    other = (self.turn + back) % 4
+                    if self.alive[other] and other != seat:
                         self.points[other] += ELIM_POINTS
                         break
         self.alive = list(self.alive)
         self.alive[seat] = False
-        for step in range(1, 5):
-            t = (seat + step) % 4
-            if self.alive[t]:
-                break
-        self.turn = t
+        if self.turn == seat:
+            self.pass_turn()
         self.recompute_key()
         return undo
 
     def uneliminate(self, undo):
-        seat, turn, key, points = undo
+        seat, turn, key, points, ep = undo
         self.alive = list(self.alive)
         self.alive[seat] = True
         self.turn = turn
         self.points = points
+        self.ep = ep
         self.key = key
+
+    def pass_turn(self):
+        """Hand the turn on to the next live seat. Returns the Zobrist delta of
+        the offers that ended, without the turn itself.
+
+        A seat that is out never moves again, so its en-passant offer ends when
+        the turn passes over it, which is where it would have moved (§5.1).
+        """
+        delta = 0
+        here = self.turn
+        self.turn = self.next_turn()
+        for step in range(4):
+            seat = (here + step) & 3
+            if step and seat == self.turn:
+                break
+            if self.alive[seat] or self.ep[seat] is None:
+                continue
+            delta ^= ZOB_EP[seat][self.ep[seat][0]]
+            self.ep = self.ep[:]
+            self.ep[seat] = None
+        return delta
 
     def _checked(self, seat):
         # Imported here: movegen imports board, so the module cannot import it
@@ -803,7 +821,7 @@ class Board:
             # same tests as movegen.ep_offers.
             for c in range(4):
                 e = self.ep[c]
-                if c == mover or not self.alive[c] or e is None or e[0] != to:
+                if c == mover or e is None or e[0] != to:
                     continue
                 v = self.sq[e[1]]
                 if v and PC_TYPE[v] == PAWN and PC_COLOR[v] == c \
@@ -883,7 +901,7 @@ class Board:
         else:
             self.halfmove += 1
 
-        self.turn = self.next_turn()
+        key ^= self.pass_turn()
         key ^= ZOB_TURN[self.turn]
         self.key = key
 

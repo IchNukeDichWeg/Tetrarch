@@ -143,9 +143,9 @@ def ep_offers(b, me):
     board = b.sq
     out = {}
     for owner in range(4):
-        # An eliminated seat's offer is over: it ends when its owner is to move
-        # again, and that is the moment the seat is taken out (§5.1).
-        if owner == me or not b.alive[owner]:
+        # The owner may be out: a seat mated between two turns leaves its offer
+        # open until it would have moved. Board.pass_turn ends it (§5.1).
+        if owner == me:
             continue
         entry = b.ep[owner]
         if entry is None:
