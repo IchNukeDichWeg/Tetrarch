@@ -102,7 +102,8 @@ def play_one(job):
             if not legal:
                 return None
             board.make(rng.choice(legal))
-    if not gen.has_legal(board):
+    # A seat can lose its king on the way (§7.1), and then it is no opening.
+    if not all(board.alive) or not gen.has_legal(board):
         return None
 
     start_fen4 = board.to_fen4().replace("\n", "")
@@ -123,9 +124,10 @@ def play_one(job):
                 # each seat's share of its three pairwise contests, on the same
                 # [0,1] scale the Teams result uses.
                 result = [game_rules.ffa_score(board, s) for s in range(4)]
-            elif ended["over"] == "checkmate":
-                # The mated seat's team loses (§7). Result is from team 0's view.
-                result = 0.0 if (board.turn & 1) == 0 else 1.0
+            elif ended["over"] != "stalemate":
+                # The team of the seat that is mated or lost its king loses
+                # (§7). Result is from team 0's view.
+                result = 0.0 if (ended["seat"] & 1) == 0 else 1.0
             else:
                 result = 0.5
             reason = ended["over"].replace(" ", "-")

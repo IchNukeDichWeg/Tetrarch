@@ -17,7 +17,7 @@ from .board import (
     DEAD_UNKNOWN, KING, KNIGHT, BISHOP, ROOK, PAWN,
     PC_COLOR, PC_TYPE, QUEENISH,
     F_NORMAL, F_DOUBLE, F_EP, F_CASTLE_SHORT, F_CASTLE_LONG,
-    make_move, sq_of, file_of, rank_of, same_team,
+    MODE_TEAMS, make_move, mv_to, sq_of, file_of, rank_of, same_team,
 )
 
 _DIAG = ((1, 1), (1, -1), (-1, 1), (-1, -1))
@@ -333,6 +333,11 @@ def gen_legal(b):
     me = b.turn
     out = []
     for m in gen_pseudo(b):
+        target = b.sq[mv_to(m)]
+        if (b.mode == MODE_TEAMS and target and PC_TYPE[target] == KING
+                and PC_COLOR[target] < 4 and b.alive[PC_COLOR[target]]):
+            out.append(m)               # wins at once, own king or not (§7.1)
+            continue
         trial = b.copy()
         trial.make(m)
         if not in_check(trial, me):

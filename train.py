@@ -185,6 +185,13 @@ def _cache_chunk(job):
             skipped += 1
             continue
         for token, cp in pairs:
+            move = gen.find_legal(board, token)
+            if move is None:
+                # A corrupt line, or a game from before a rules fix. Drop the
+                # rest of the game and count it, this position included: its
+                # score can belong to a seat that is out by today's rules.
+                cut += 1
+                break
             # The score was recorded before this move was played, so the
             # position to label is the one we are standing in now.
             #
@@ -210,12 +217,6 @@ def _cache_chunk(job):
                     cps.append(-cp if flip else cp)
                     results.append(1.0 - result if flip else result)
                 games.append(game_id)
-            move = gen.find_legal(board, token)
-            if move is None:
-                # A corrupt line, or a game from before a rules fix. Drop the
-                # rest of the game and count it.
-                cut += 1
-                break
             board.make(move)
             # The move list does not encode eliminations, so a replay that
             # only makes moves drifts off the recorded game at the first mate

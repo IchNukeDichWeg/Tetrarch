@@ -129,8 +129,8 @@ QUEENISH = frozenset((QUEEN, PQUEEN))
 #: an A/B must never be able to move them. A promoted queen is worth 1, not 9,
 #: which is why PQUEEN is a separate type at all; a bishop is 5, not 3, because
 #: the diagonals are long on 14x14. KING's +20 does happen: a third seat opens a
-#: line onto a king and the next seat takes it before its owner moves, in 31 of
-#: 3,245 replayed games. Whether that is allowed is open (§14 item 9).
+#: line onto a king and the next seat takes it before its owner moves (§7.1), in
+#: 31 of 3,245 replayed games.
 #: The spare-king row (+3) is omitted: Tetrarch has one king per seat.
 #: Mirrored in src/c/tetrarch.c as FFA_CAPTURE_POINTS; selftest pins the pair.
 CAPTURE_POINTS = (1, 3, 5, 5, 9, 20, 1)
@@ -698,12 +698,9 @@ class Board:
         if self.mode == MODE_FFA:
             self.points = list(self.points)
             king = self.kings[seat]
-            # A seat with NO king is not stalemated, so it is not paid the
-            # stalemate bonus. Folding king < 0 into that branch scored the
-            # elimination backwards on any FEN4 that simply omits a king.
-            # Nobody is paid: who should be is §14 item 9's question, and
-            # inventing an answer would put points in a game that awarded
-            # none. Mirrors ffa_award_elimination in src/c/tetrarch.c.
+            # Only a FEN4 can hold a live seat without a king: make() takes
+            # the seat out with its king. It is not stalemated, and nobody
+            # mated it. Mirrors ffa_award_elimination in src/c/tetrarch.c.
             if king < 0:
                 pass
             elif not self._checked(seat):
@@ -836,7 +833,8 @@ class Board:
         # on the alive mask, which may have moved in between.
         scored = self._capture_points(captured) + self._capture_points(victim)
         undo = (captured, self.ep[:], self.ck[:], self.cq[:], self.kings[:],
-                self.halfmove, self.key, mover, victim_sq, victim, scored)
+                self.alive, self.halfmove, self.key, mover, victim_sq, victim,
+                scored)
         if scored:
             self.points = list(self.points)
             self.points[mover] += scored
@@ -893,6 +891,12 @@ class Board:
             if c < 4:
                 self.kings = self.kings[:]
                 self.kings[c] = -1
+                # The seat leaves with its king (§7.1), before the turn moves
+                # on: the turn has to pass over it.
+                if self.alive[c]:
+                    self.alive = list(self.alive)
+                    self.alive[c] = False
+                    key ^= ZOB_ALIVE[c]
 
         key ^= self._drop_castling(frm, to, piece)
 
@@ -954,7 +958,7 @@ class Board:
         return delta
 
     def unmake(self, m, undo):
-        (captured, ep, ck, cq, kings, halfmove, key, mover,
+        (captured, ep, ck, cq, kings, alive, halfmove, key, mover,
          victim_sq, victim, scored) = undo
         if scored:
             self.points = list(self.points)
@@ -980,6 +984,7 @@ class Board:
         self.ck = ck
         self.cq = cq
         self.kings = kings
+        self.alive = alive
         self.halfmove = halfmove
         self.turn = mover
         self.key = key

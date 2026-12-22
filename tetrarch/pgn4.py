@@ -330,7 +330,12 @@ def replay(game, limit=None):
             # that was good, rather than guessing with a second replayer.
             exc.ply = ply
             raise
+        alive = board.alive
         board.make(move)
+        for seat in range(4):
+            if alive[seat] and not board.alive[seat]:       # its king (§7.1)
+                terminations.append({"ply": ply, "seat": SEAT_NAMES[seat],
+                                     "reason": "king taken"})
         settle_mates(ply)
         frames.append(_frame(board, move, token, ply + 1))
 
@@ -372,6 +377,8 @@ def move_token(board, move):
 
     after = board.copy()
     after.make(move)
+    if after.alive != board.alive:
+        return token + "#"                      # a king was taken (§7.1)
     checked = [c for c in range(4)
                if after.alive[c] and gen.in_check(after, c)]
     if checked:

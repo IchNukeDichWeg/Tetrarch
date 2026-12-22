@@ -191,6 +191,8 @@ def _render_state(board, history=()):
     legal = [move_str(m) for m in gen.gen_legal(board)]
     in_check = gen.in_check(board, board.turn)
     finished = None if ended else game.finish(board, history)
+    if ended:
+        legal = []          # after a king is taken the next seat still has some
     if finished:
         # A repetition, the fifty-move rule or a claimed win. The seat to move
         # still has moves, so the status has to say it is over.

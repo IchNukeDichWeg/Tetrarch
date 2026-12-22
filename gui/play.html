@@ -541,6 +541,11 @@ function describe(){
         + '<div class="note">' + winners + " win.</div>");
     return true;
   }
+  if (state.status === "king taken"){           // Teams: wins at once (§7.1)
+    say('<span class="big">Game over.</span><div class="note">'
+        + state.result + "</div>");
+    return true;
+  }
   if (state.status === "stalemate"){
     say('<span class="big">Stalemate.</span>');
     return true;

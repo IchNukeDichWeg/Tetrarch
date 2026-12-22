@@ -527,7 +527,8 @@ a cross-check rather than an oracle.
 **[C]** A player is in check when their king is attacked. In FFA a player can be in
 check from **up to three different players simultaneously**, and chess.com scores that
 explicitly -- see §8. Legality is unchanged: you may not leave your own king in check,
-regardless of how many opponents attack it.
+regardless of how many opponents attack it. The one exception is a move that takes a
+king (§7.1).
 
 **[C] Checkmate eliminates that player; the game continues.** "The game ends when
 three players are eliminated." [cc-help]
@@ -584,6 +585,28 @@ two-player zero-sum, which is why the brief builds it first.
 
 ---
 
+### 7.1 Taking a live king
+
+Three other players move before a player can answer a check, so a king can be taken
+before its owner moves. A third player opening a line onto it is enough.
+
+| | Teams | FFA |
+|---|---|---|
+| What it does | Ends the game: the other team has lost | The player leaves the game; the taker gets the king's **+20** (§8.1) and no second +20 for the elimination |
+| When it is legal | Always, even with the own king attacked | When the own king is safe **after the player who lost their king is out**, so checks and pins by that player do not count |
+
+> `Board.make` and `tt_make` take the player out as part of the move, and the turn then
+> passes over them. In FFA the ordinary legality test after the move needs nothing more.
+> In Teams the generators let the move through, `game.resolve` reports `king taken`, and
+> the search scores it as mate in one.
+>
+> Until after v11 the capture was legal, but the player stayed in the game without a
+> king: they could never be checkmated, and the search saw no value in the move. In
+> recorded games (22.12.2026) a live king could be taken in 107 of 3,245 FFA games
+> (3.3%) and was taken in 31 (0.96%). In Teams it was possible in 280 of 5,165 (5.4%)
+> and happened in 17 (0.33%). An old game file with such a move stops loading where the
+> player without a king moves again.
+
 ## 8. Scoring (FFA only)
 
 Confirmed against **both** chess.com pages, which agree exactly.
@@ -598,7 +621,7 @@ Confirmed against **both** chess.com pages, which agree exactly.
 | Rook | **+5** |
 | Queen | **+9** |
 | **Promoted ("1-point") queen** | **+1** |
-| King (a live "dead king walking", §9.2) | **+20** |
+| King (a live one, §7.1, or a "dead king walking", §9.2) | **+20** |
 | Spare king | **+3** |
 
 [cc-terms]: "+1 for a pawn or promoted queen, +3 for a knight, +5 for a bishop, +5 for
@@ -931,7 +954,7 @@ Tetrarch's own perft numbers for both setups, both modes, to depth 5, are record
 |---|------|--------|---|
 | ~~1~~ | ~~Which setup is chess.com's live default~~ | **CLOSED** -- `modern`, "default since 2022" per [cc-lobby]. Tetrarch nonetheless defaults to `classic` by decision, and supports all five | 3.4, 3.5 |
 | 2 | 50-move threshold in plies | **ASSUMPTION: 200** | 10.1 |
-| 9 | Can a live, in-check king be captured by an intermediate mover before its own turn? | **OPEN -- and the engine is incoherent either way.** See below | 7, 9.2 |
+| ~~9~~ | ~~Can a live, in-check king be captured by an intermediate mover before its own turn?~~ | **CLOSED** -- yes. It wins a Teams game and eliminates the player in FFA | 7.1 |
 | 3 | Repetition key definition | **ASSUMPTION: full Zobrist incl. alive mask, excl. points.** Vacuous in Teams, where points never move. In FFA it has teeth: two positions with the same material and alive mask but a different *holder* of the same captures share a key, so the search will call them one repetition. Same total points, different distribution -- accepted, and recorded here rather than left implicit | 10.2 |
 | 4 | Insufficient material in 4PC | **ASSUMPTION: bare-kings only** | 10.3 |
 | 5 | Two-flank en passant: which engine is right | Tetrarch derives from first principles; expect perft divergence | 5.4 |
@@ -947,47 +970,6 @@ Tetrarch's own perft numbers for both setups, both modes, to depth 5, are record
 Items 2-4 are the ones that could silently corrupt results, and each can wait for the
 phase that touches it. Items 7 and 8 are both settled by a minute in a live game
 whenever you happen to be in one.
-
-### Open item 9: capturing a live king
-
-No source settles this. §7 records only that checkmate eliminates a seat and that
-Teams is won by checkmate; §8.1's king-capture +20 covers the §9.2 zombie king
-only. Whether an intermediate mover may take a king that is already in check,
-before the victim gets its turn to escape, is not written down in anything read
-for this document.
-
-What the engine does today is wrong under either reading, which is why this is
-recorded rather than quietly patched:
-
-* The capture IS generated. `is_enemy` treats a king like any other piece, and
-  the legality filter protects only the mover's own king.
-* It is priced at **zero**. `PIECE_VALUE[KING]` is 0, so the search values
-  taking a hanging enemy king at nothing and prefers a pawn.
-* Afterwards the seat is **kingless but alive**: `tt_make` sets `kings[c] = -1`
-  and never clears `alive[c]`, no `zob_alive` toggle fires, and nothing treats
-  the position as terminal. `tt_in_check` returns 0 when `k < 0`, so that seat
-  can never be checkmated for the rest of the game.
-* In FFA the capture pays the +20 of §8.1, although the seat stays in the game.
-
-It is not rare. Replaying recorded match games (22.12.2026):
-
-| Mode | Games | A live king could be taken | It was taken |
-|---|---:|---:|---:|
-| FFA | 3,245 | 107 (3.3%) | 31 (0.96%) |
-| Teams | 5,165 | 280 (5.4%) | 17 (0.33%) |
-
-In Teams the side that took the king scored 7 wins, 9 draws and 1 loss. One of
-the draws came about because the seat without a king ran out of moves and was
-scored as stalemated.
-
-If the capture is legal it should return a mate-magnitude win at once, in both
-`alphabeta` and `qsearch`. If it is illegal the generator should not offer it.
-Both are small changes; choosing between them is the whole difficulty.
-
-**Cheapest settling experiment:** in a live chess.com game, engineer a position
-where one seat is in check and an intermediate seat can capture that king, and
-see whether the move is offered and what the server does with it. Record the
-answer here as an ASSUMPTION per this file's convention, then implement.
 
 ## 15. Findings added during implementation
 

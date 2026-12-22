@@ -86,7 +86,8 @@ The five speed changes do not change the search. Speed against the code without 
 - The FFA null was not run again after the scoring fix.
 - Nothing here was measured on a real clock.
 - A live king can still be captured when a third seat opens a line onto it
-  ([`docs/RULES.md`](docs/RULES.md), open item 9). Which rule is right is not settled.
+  ([`docs/RULES.md`](docs/RULES.md), open item 9). Which rule is right was not settled in v11;
+  section 7.1 has the answer now.
 - FFA still has no quiescence search, and the engine uses one thread.
 
 ## v10 -- the engine uses its time

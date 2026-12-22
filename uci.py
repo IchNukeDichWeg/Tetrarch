@@ -718,6 +718,10 @@ class Engine:
             emit("info string no valid position to search")
             emit("bestmove 0000")
             return
+        if game.king_taken(self.board) is not None:
+            emit("info string the game is over")
+            emit("bestmove 0000")
+            return
         limits = Limits()
         seat = self.board.turn
         infinite = False

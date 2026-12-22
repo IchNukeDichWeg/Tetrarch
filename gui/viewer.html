@@ -350,13 +350,21 @@ function applyMove(state, token){
     state.ep[seat] = {target: [(from[0]+to[0])/2, (from[1]+to[1])/2], victim: to};
   }
 
+  // A seat leaves with its king, before the turn moves on (§7.1).
+  const target = g[to[1]][to[0]];
+  let taken = -1;
+  if (target && target.t === "K" && !target.dead){
+    taken = "rbyg".indexOf(target.c);
+    leave(state, taken);
+  }
+
   g[from[1]][from[0]] = null;
   // =D is the 1-point queen of FFA. It moves and looks like a queen.
   const promo = (m[5] || "").toUpperCase().replace("D", "Q");
   g[to[1]][to[0]] = promo ? {c: piece.c, t: promo, dead: piece.dead}
                          : piece;
   state.turn = nextSeat(state);
-  return {from, to};
+  return {from, to, taken};
 }
 
 // The next living seat. An en-passant offer of a seat that is out ends when the
@@ -405,8 +413,9 @@ function attacksFrom(g, f, r){
   return out;
 }
 
-// Is this seat's king attacked? false for a seat without a king.
-function inCheck(g, seat){
+// Is this seat's king attacked? false for a seat without a king. `gone` is a
+// colour that has just lost its king: it attacks nothing.
+function inCheck(g, seat, gone){
   const own = "rbyg"[seat];
   let king = null;
   for (let r = 0; r < N; r++) for (let f = 0; f < N; f++){
@@ -416,7 +425,7 @@ function inCheck(g, seat){
   if (!king) return false;
   for (let r = 0; r < N; r++) for (let f = 0; f < N; f++){
     const p = g[r][f];
-    if (p && !p.dead && p.c !== own
+    if (p && !p.dead && p.c !== own && p.c !== gone
         && attacksFrom(g, f, r).some(q => q[0] === king[0] && q[1] === king[1]))
       return true;
   }
@@ -434,7 +443,7 @@ function hasMove(st, seat){
     g[from[1]][from[0]] = null;
     if (victim) g[victim[1]][victim[0]] = null;
     g[to[1]][to[0]] = p;
-    const ok = !inCheck(g, seat);
+    const ok = !inCheck(g, seat, q && q.t === "K" && !q.dead ? q.c : null);
     g[to[1]][to[0]] = q;
     if (victim) g[victim[1]][victim[0]] = v;
     g[from[1]][from[0]] = p;
@@ -539,6 +548,8 @@ function replay(game){
         continue;
       }
       const mv = applyMove(st, token);
+      if (mv.taken >= 0)
+        terms.push({seat: SEATS[mv.taken], reason: "king taken"});
       settle();
       frames.push(snapshot(st, mv, token));
     } catch (e){ error = e.message + " (at ply " + frames.length + ")"; break; }

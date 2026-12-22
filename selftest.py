@@ -1415,13 +1415,15 @@ def test_search(workers=1):
     # being mate tests nothing and says nothing about why.
     rng = random.Random(5)
     only_with = examined = 0
-    for _ in range(400):
-        if examined >= 40:
+    for _ in range(4000):
+        if examined >= 120:
             break
         b = random_position(rng)
         if b.mode != MODE_TEAMS or not all(b.alive) or not fast.gen_legal(b):
             continue
-        if not any(fast.in_check(b, c) for c in range(4)):
+        # The side to move has to answer a check, and there is no king to take:
+        # that wins at once with or without evasions (RULES.md 7.1).
+        if not fast.in_check(b, b.turn) or _king_takes(b):
             continue
         examined += 1
         core.set_qs_evasions(False)
@@ -1979,6 +1981,207 @@ def test_ffa_mate_at_once():
           seen["wins", True, 1][0] == search.MATE_SCORE - 2
           and seen["wins", False, 1][0] < 20000,
           "%r, off %r" % (seen["wins", True, 1], seen["wins", False, 1]))
+
+
+def _king_takes(b):
+    """The pseudo-legal moves that take the king of a seat still in the game."""
+    out = []
+    for m in fast.gen_pseudo(b):
+        p = b.sq[mv_to(m)]
+        if p and PC_TYPE[p] == KING and PC_COLOR[p] < 4 and b.alive[PC_COLOR[p]]:
+            out.append(m)
+    return out
+
+
+def _king_shot_board(rng, mode):
+    """A sparse board where the seat to move can take a king. The four kings
+    stand close together, so its own king is often attacked as well."""
+    near = [q for q in SQUARES if 3 <= file_of(q) <= 9 and 3 <= rank_of(q) <= 9]
+    while True:
+        b = Board(mode)
+        kings = rng.sample(near, 4)
+        free = [q for q in SQUARES if q not in kings]
+        rng.shuffle(free)
+        for color in range(4):
+            b.sq[kings[color]] = make_piece(color, KING)
+            for _ in range(rng.choice((1, 1, 2))):
+                b.sq[free.pop()] = make_piece(
+                    color, rng.choice((KNIGHT, BISHOP, ROOK, QUEEN)))
+        b.turn = rng.randrange(4)
+        b.find_kings()
+        b.recompute_key()
+        if _king_takes(b):
+            return b
+
+
+def test_king_capture():
+    section("taking a live king (7.1)")
+    kings = {"h1": (RED, KING), "a7": (BLUE, KING), "g14": (YELLOW, KING),
+             "n8": (GREEN, KING), "d2": (RED, PAWN), "f7": (RED, ROOK)}
+    close = {"g7": (RED, KING), "g8": (BLUE, KING), "n5": (YELLOW, KING),
+             "k1": (GREEN, KING), "d2": (RED, PAWN)}
+    # name, pieces, move, is it legal in FFA. In Teams all of them are.
+    cases = (
+        ("own king safe", {**kings}, "f7a7", True),
+        ("own king checked by the seat that leaves",
+         {**kings, "h9": (BLUE, ROOK)}, "f7a7", True),
+        ("own king checked by another seat",
+         {**kings, "h9": (GREEN, ROOK)}, "f7a7", False),
+        ("own king checked by both",
+         {**kings, "h9": (GREEN, ROOK), "e1": (BLUE, ROOK)}, "f7a7", False),
+        ("king takes king", {**close}, "g7g8", True),
+        ("king takes a king its own side guards",
+         {**close, "a8": (BLUE, ROOK)}, "g7g8", True),
+        ("king takes a king another seat guards",
+         {**close, "a8": (GREEN, ROOK)}, "g7g8", False),
+        ("king takes a king a third seat checks",
+         {**close, "a8": (YELLOW, ROOK)}, "g7g8", False),
+        ("king takes king out of another seat's check",
+         {**close, "a7": (GREEN, ROOK)}, "g7g8", True),
+        ("king takes king and stays on the line of a check",
+         {**close, "g1": (GREEN, ROOK)}, "g7g8", False),
+    )
+    wrong = []
+    for name, pieces, token, ffa in cases:
+        for mode, legal in ((MODE_TEAMS, True), (MODE_FFA, ffa)):
+            b = position(pieces, turn=RED, mode=mode)
+            got = {token in [move_str(m) for m in both_legal(b)],
+                   fast.find_legal(b, token) is not None}
+            if HAVE_C:
+                got.add(token in [move_str(m) for m in core.gen_legal(b)])
+            if got != {legal}:
+                wrong.append("%s, %s: %r" % (name, MODE_NAMES[mode], got))
+    check("a king may be taken when the rule says so, in all generators",
+          not wrong, "; ".join(wrong[:3]))
+
+    b = position({**kings, "h9": (BLUE, ROOK)}, turn=RED, mode=MODE_TEAMS)
+    before = b.copy()
+    m = fast.find_legal(b, "f7a7")
+    undo = b.make(m)
+    ended = game.resolve(b)
+    check("in Teams it ends the game, and the seat's team has lost",
+          ended is not None and ended["over"] == "king taken"
+          and ended["seat"] == BLUE, "%r" % (ended,))
+    b.unmake(m, undo)
+    check("and unmake brings the seat back", b == before and b.alive[BLUE]
+          and b.kings == before.kings and b.key == before.key)
+
+    b = position({**kings, "h9": (BLUE, ROOK)}, turn=RED, mode=MODE_FFA,
+                 ep={BLUE: ("c5", "d5")})
+    b.sq[sq_from_name("d5")] = make_piece(BLUE, PAWN)
+    b.recompute_key()
+    b.make(fast.find_legal(b, "f7a7"))
+    check("in FFA the seat leaves, for the 20 points of its king and no more",
+          game.resolve(b) is None and b.points == [20, 0, 0, 0]
+          and b.alive == [True, False, True, True] and b.turn == YELLOW)
+    walked = b.key
+    b.recompute_key()
+    check("its en-passant offer ends when the turn passes it",
+          b.ep[BLUE] is None and b.key == walked)
+
+    if not HAVE_C:
+        return
+    import io
+    import uci
+    engine, out = uci.Engine(), io.StringIO()
+    start = position(kings, turn=RED).to_fen4().replace("\n", "")
+    with contextlib.redirect_stdout(out):
+        engine.cmd_position(("fen4 %s moves f7a7" % start).split())
+        engine.cmd_go(["depth", "2"])
+    check("a go after it answers 0000", "bestmove 0000" in out.getvalue()
+          and "failed" not in out.getvalue(), out.getvalue()[-120:])
+
+    # An old FFA game goes on with a move of the seat that is out now. Its score
+    # is that seat's, so the position must not become a training row.
+    try:
+        import json
+        import train
+    except ImportError:
+        check("training rows end with the moves that load", True,
+              "skipped: no numpy")
+    else:
+        old = {"mode": "ffa", "result": [1.0, 0.0, 0.5, 0.5],
+               "fen4": position(kings, turn=RED, mode=MODE_FFA).to_fen4()
+               .replace("\n", ""),
+               "moves": "f7a7 a7a8 g14g13", "scores": [10, 20, 30]}
+        rows = train._cache_chunk(([json.dumps(old)], False))
+        check("training rows end with the moves that load",
+              list(rows[2]) == [10.0] and rows[-1] == 1,
+              "%r, %r cut" % (list(rows[2]), rows[-1]))
+
+    core.unload_net()
+    bad = {"legal": 0, "claims": 0, "keys": 0, "checks": 0, "search": 0}
+    takes = refused = attacked = later = 0
+    exact = [(setter, getter()) for _n, setter, getter in INEXACT_TOGGLES]
+    for setter, _was in exact:
+        setter(False)
+    try:
+        with ffa_exact():
+            for index in range(240):
+                rng = random.Random(83000 + index)
+                mode = MODE_FFA if index % 2 else MODE_TEAMS
+                b = _king_shot_board(rng, mode)
+                legal = both_legal(b)
+                bad["legal"] += sorted(core.gen_legal(b)) != legal
+                bad["claims"] += core.legality_disagreements(b)
+                bad["keys"] += core.key_check(b, 2)
+                here = _king_takes(b)
+                takes += len(here)
+                refused += sum(m not in legal for m in here)
+                attacked += fast.in_check(b, b.turn)
+                if mode == MODE_FFA:
+                    bad["checks"] += core.ffa_check_disagreements(b)
+                    if game.resolve(b.copy()) or game.next_out(b):
+                        continue            # a host settles those first
+                # And the seat before it to move, with no king to take itself:
+                # then depth 1 meets the capture in quiescence, depth 2 in the
+                # main search.
+                prior = b.copy()
+                prior.turn = (b.turn + 3) % 4
+                prior.recompute_key()
+                roots = [b]
+                if (not _king_takes(prior) and fast.has_legal(prior)
+                        and not (mode == MODE_FFA and game.next_out(prior))):
+                    roots.append(prior)
+                    later += 1
+                for root in roots:
+                    for depth in (1, 2) if index % 4 < 2 else (1,):
+                        core.clear_hash()
+                        got = core.search(root, depth).score
+                        want = (search.reference_paranoid(root.copy(),
+                                                          root.turn, depth)
+                                if mode == MODE_FFA
+                                else search.reference_score(root.copy(), depth))
+                        bad["search"] += got != want
+    finally:
+        for setter, was in exact:
+            setter(was)
+        core.clear_hash()
+    check("C agrees with Python where a king can be taken",
+          not any(bad.values()), "%r" % bad)
+    check("and the boards hold every case", takes > 300 and refused > 20
+          and attacked > 60 and later > 40,
+          "%d captures, %d refused, %d of 240 in check, %d a ply later"
+          % (takes, refused, attacked, later))
+
+    # The king is not on offer now, but it is a ply later: the search has to
+    # see that from the other side as well, at the full list and in quiescence.
+    b = position({"h1": (RED, KING), "a7": (BLUE, KING), "g14": (YELLOW, KING),
+                  "n8": (GREEN, KING), "d2": (RED, PAWN), "f7": (RED, ROOK),
+                  "b7": (GREEN, KNIGHT), "k13": (YELLOW, PAWN)}, turn=RED)
+    line = search.search(b, search.Limits(depth=3))
+    both = search.search_multi(b, search.Limits(depth=2), 2)
+    shot = position(kings, turn=RED)
+    best = search.search(shot, search.Limits(depth=2))
+    multi = search.search_multi(shot, search.Limits(depth=2), 2)
+    check("a king on offer is a win in one, on one line and on two",
+          move_str(best.best) == "f7a7" and best.score == search.MATE_SCORE - 1
+          and move_str(multi[0].best) == "f7a7"
+          and multi[0].score == search.MATE_SCORE - 1
+          and len(multi[0].pv) == 1,
+          "%s %d" % (move_str(best.best), best.score))
+    check("and one that is shielded is not", line.score < 20000
+          and both[0].score < 20000, "%d, %d" % (line.score, both[0].score))
 
 
 def test_ffa_elimination():
@@ -4551,6 +4754,11 @@ def test_match_ffa():
     check("a Teams summary still reports nine",
           len(text.split("Dist: ")[1].split("\n")[0].split(",")) == 9, text)
     check("a Teams summary reports no placement", "A placed" not in text)
+    for game_record in teams_games[:2]:
+        game_record["reason"] = "king-taken B"
+    text = match.summarise({0: [1.0] * match.ROTATIONS}, teams_games, 0.0)
+    line = next((x for x in text.split("\n") if "ecisive" in x), "")
+    check("a king taken counts as a decisive game", "100" in line, line)
 
     # The printed margin is Z95 standard errors, and docs/AB.md reads sigma
     # counts off it. Recompute it here from the rotation sums independently of
@@ -4798,6 +5006,25 @@ def test_js_replay():
     cases.append({"setup": "old S", "pgn4": old,
                   "py_setup": pgn4.parse(old).setup,
                   "frames": [key(f) for f in frames]})
+    taken = 0
+    for index in range(60):
+        rng = random.Random(62000 + index)
+        b = _king_shot_board(rng, MODE_FFA if index % 2 else MODE_TEAMS)
+        start, moves = b.copy(), []
+        for _ in range(10):
+            if game.resolve(b):
+                break
+            legal = fast.gen_legal(b)
+            here = [m for m in _king_takes(b) if m in legal]
+            taken += bool(here)
+            moves.append(rng.choice(here or legal))
+            b.make(moves[-1])
+        text = pgn4.write(start, moves, {"Result": "*"})
+        frames, terms = pgn4.replay(pgn4.parse(text))
+        cases.append({"setup": "king shot %d" % index, "pgn4": text,
+                      "py_setup": pgn4.parse(text).setup,
+                      "frames": [key(f) for f in frames]})
+    check("the replayed games take kings", taken > 40, "%d taken" % taken)
     lost = early = 0
     for index in range(60):
         rng = random.Random(61000 + index)
@@ -6072,6 +6299,21 @@ def test_protocol_contracts():
                   bodies and all(re.search(r"\bsetup\b", b) for b in bodies),
                   "%d requests" % len(bodies))
 
+        # The king is taken and the game is over: the next seat still has moves
+        # on the board, and the page offers whatever `legal` holds.
+        shot = position({"h1": (RED, KING), "f7": (RED, ROOK),
+                         "a7": (BLUE, KING), "g14": (YELLOW, KING),
+                         "n8": (GREEN, KING)}, turn=RED)
+        over = client.post("/api/play/move", json={
+            "mode": "teams", "move": "f7a7",
+            "fen4": shot.to_fen4().replace("\n", "")}).get_json()
+        again = client.post("/api/play/move", json={
+            "mode": "teams", "move": "g14g13", "fen4": over["fen4"]})
+        check("no move is offered or taken after a king is taken",
+              over["status"] == "king taken" and over["legal"] == []
+              and again.status_code == 400,
+              "%r, then %d" % (over.get("status"), again.status_code))
+
         start = start_board("modern", MODE_TEAMS).to_fen4().replace("\n", "")
         client.post("/api/play/engine", json={"fen4": start, "movetime": 50,
                                               "setup": "modern"})
@@ -6224,6 +6466,7 @@ def main():
     run(test_multipv_mate)
     run(test_ffa_elimination)
     run(test_ffa_mate_at_once)
+    run(test_king_capture)
     run(test_game_endings)
     run(test_ffa_points_toggles, args.workers)
     run(test_ffa_multicheck)

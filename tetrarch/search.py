@@ -24,7 +24,9 @@ Section references (§n) are to docs/RULES.md.
 
 import time
 
-from .board import MODE_TEAMS, ZOB_TURN, move_str
+from .board import (
+    KING, MODE_TEAMS, PC_COLOR, PC_TYPE, ZOB_TURN, move_str,
+)
 from . import core
 from . import game
 from . import movegen as gen
@@ -284,6 +286,9 @@ def search_multi(board, limits, lines=1, info=None, repetitions=()):
                 if remaining <= 0:
                     aborted = True
                     break
+            if _takes_king(board, move):         # wins at once (§7.1)
+                scored.append((MATE_SCORE - 1, move, 0))
+                continue
             undo = board.make(move)
             child = core.search(board, depth - 1, remaining, history)
             board.unmake(move, undo)
@@ -317,7 +322,8 @@ def search_multi(board, limits, lines=1, info=None, repetitions=()):
             # after `move`. Seed the walk with the child's own best move and
             # the table supplies the rest.
             undo = board.make(move)
-            item.pv = [move] + core.pv(board, child_best)
+            item.pv = [move] + (core.pv(board, child_best) if child_best
+                                else [])
             board.unmake(move, undo)
             out.append(item)
         if info:
@@ -354,6 +360,13 @@ def search_multi(board, limits, lines=1, info=None, repetitions=()):
 
 # --- reference, used only by selftest ---------------------------------------
 
+def _takes_king(board, move):
+    """Does this Teams move take a king, which wins at once (§7.1)?"""
+    target = board.sq[(move >> 8) & 255]
+    return bool(target) and PC_TYPE[target] == KING \
+        and PC_COLOR[target] < 4 and board.alive[PC_COLOR[target]]
+
+
 def _quiesce(board, alpha, beta, ply=0):
     """Unpruned quiescence: stand pat, then every capture.
 
@@ -377,6 +390,8 @@ def _quiesce(board, alpha, beta, ply=0):
         if not in_chk and not board.sq[to] and ((m >> 16) & 15) != 2:
             continue                                        # not a capture
         legal += 1
+        if _takes_king(board, m):
+            return MATE_SCORE - (ply + 1)
         undo = board.make(m)
         score = -_quiesce(board, -beta, -alpha, ply + 1)
         board.unmake(m, undo)
@@ -402,6 +417,8 @@ def reference_score(board, depth, ply=0):
         return -(MATE_SCORE - ply) if gen.in_check(board, board.turn) else 0
     best = -INF
     for m in legal:
+        if _takes_king(board, m):
+            return MATE_SCORE - (ply + 1)
         undo = board.make(m)
         score = -reference_score(board, depth - 1, ply + 1)
         board.unmake(m, undo)

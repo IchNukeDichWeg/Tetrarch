@@ -101,13 +101,12 @@ def candidate(job):
         board.make(rng.choice(legal))
         if mode == MODE_FFA:
             game_rules.resolve(board)
-    if not gen.has_legal(board):
+    # An opening that has already put somebody out is not an opening. In Teams
+    # that is a king taken on the way (§7.1).
+    if not all(board.alive) or not gen.has_legal(board):
         return None
 
     if mode == MODE_FFA:
-        # An opening that has already eliminated somebody is not an opening.
-        if not all(board.alive):
-            return None
         # Every seat judged as though it were to move, so the tempo is out of
         # the comparison and the four numbers mean the same thing.
         scores = []

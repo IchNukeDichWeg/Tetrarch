@@ -462,7 +462,8 @@ def make_opening(setup, mode, plies, seed):
         if not legal:
             return None
         b.make(rng.choice(legal))
-    if not gen.has_legal(b):
+    # A seat can lose its king on the way (§7.1), and then it is no opening.
+    if not all(b.alive) or not gen.has_legal(b):
         return None
     return b
 
@@ -739,17 +740,17 @@ def play_game(job):
     flag = None
 
     for ply in range(MAX_PLIES):
-        legal = gen.gen_legal(board)
-        if not legal:
-            if gen.in_check(board, board.turn):
-                # Checkmating one opponent wins for the whole team (§7).
-                loser_team = board.turn & 1
-                result = 0.0 if loser_team == a_team else 1.0
-                reason = "checkmate %s" % SEAT_NAMES[board.turn]
-            else:
-                result = 0.5
-                reason = "stalemate %s" % SEAT_NAMES[board.turn]
+        ended = game.resolve(board)
+        if ended:
+            # Checkmating one opponent wins for the whole team (§7), and so
+            # does taking a king (§7.1).
+            result = (0.5 if ended["over"] == "stalemate"
+                      else 0.0 if (ended["seat"] & 1) == a_team else 1.0)
+            # The first word is the reason histogram's key.
+            reason = "%s %s" % (ended["over"].replace(" ", "-"),
+                                SEAT_NAMES[ended["seat"]])
             break
+        legal = gen.gen_legal(board)
         drawn = game.finish(board, keys)
         if drawn:
             result, reason = 0.5, drawn
@@ -835,7 +836,7 @@ def summarise(by_opening, games, elapsed):
     ffa = any(g.get("mode") == "ffa" for g in games)
     step = 3 if ffa else 2
     decisive_keys = (("last-seat-standing", "claim") if ffa
-                     else ("checkmate", "resign"))
+                     else ("checkmate", "king-taken", "resign"))
     complete = [v for v in by_opening.values() if len(v) == ROTATIONS]
     partial = len(by_opening) - len(complete)
     total = sum(g["score"] for g in games if g.get("score") is not None)

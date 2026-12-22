@@ -16,7 +16,7 @@ from .board import (
     PAWN_PUSH, PAWN_TAKES, pawn_coord,
     KING, KNIGHT, BISHOP, ROOK, PAWN, PC_COLOR, PC_TYPE, QUEENISH,
     F_NORMAL, F_DOUBLE, F_EP, F_CASTLE_SHORT, F_CASTLE_LONG,
-    CASTLE_GEO, SHORT, LONG, make_move, move_str, same_team,
+    CASTLE_GEO, SHORT, LONG, MODE_TEAMS, make_move, move_str, same_team,
 )
 
 
@@ -285,6 +285,23 @@ def _gen_castles(b, me):
     return out
 
 
+def _legal(b, m):
+    """Is this pseudo-legal move legal? Plays it and takes it back.
+
+    Taking a live king wins a Teams game at once, so it is legal whatever
+    happens to the mover's own king. In FFA Board.make has taken the owner out
+    by the time the king is tested, so its attacks do not count (§7.1).
+    """
+    me = b.turn
+    alive = b.alive
+    undo = b.make(m)
+    king = b.kings[me]
+    ok = (king < 0 or not is_attacked(b, king, me)
+          or b.mode == MODE_TEAMS and b.alive != alive)
+    b.unmake(m, undo)
+    return ok
+
+
 def has_legal(b):
     """Is there at least one legal move? Stops at the first one found.
 
@@ -295,15 +312,7 @@ def has_legal(b):
     `uci.Engine.play`: 0.976 ms/ply to 0.072 ms/ply, best of 5 interleaved,
     M-series Mac. The replayed keys are identical, so this is wall clock only.
     """
-    me = b.turn
-    for m in gen_pseudo(b):
-        undo = b.make(m)
-        king = b.kings[me]
-        ok = king < 0 or not is_attacked(b, king, me)
-        b.unmake(m, undo)
-        if ok:
-            return True
-    return False
+    return any(_legal(b, m) for m in gen_pseudo(b))
 
 
 def find_legal(b, token):
@@ -315,30 +324,15 @@ def find_legal(b, token):
     accept/reject set is unchanged: a token matching a pseudo-legal move that
     leaves the king attacked still returns None.
     """
-    me = b.turn
     for m in gen_pseudo(b):
-        if move_str(m) != token:
-            continue
-        undo = b.make(m)
-        king = b.kings[me]
-        ok = king < 0 or not is_attacked(b, king, me)
-        b.unmake(m, undo)
-        return m if ok else None
+        if move_str(m) == token:
+            return m if _legal(b, m) else None
     return None
 
 
 def gen_legal(b):
     """Pseudo-legal moves filtered with make/unmake and a targeted check test."""
-    me = b.turn
-    out = []
-    for m in gen_pseudo(b):
-        undo = b.make(m)
-        king = b.kings[me]
-        ok = king < 0 or not is_attacked(b, king, me)
-        b.unmake(m, undo)
-        if ok:
-            out.append(m)
-    return out
+    return [m for m in gen_pseudo(b) if _legal(b, m)]
 
 
 def perft(b, depth):

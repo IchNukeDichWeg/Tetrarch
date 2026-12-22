@@ -6,7 +6,8 @@ than three times, because the failure mode of a second copy is a game that ends
 differently depending on which program is playing it.
 
 Teams ends at the first stuck seat: checkmating one opponent wins for the whole
-team, and stalemate is a draw (§7). FFA does not end -- a mated seat is
+team, and stalemate is a draw (§7). So does taking a king, which is legal when
+its owner has not moved yet (§7.1). FFA does not end -- a mated seat is
 eliminated at once and a stalemated one on its turn, its pieces stay on the
 board as obstacles worth nothing (§9.1), and the rest play on until one seat is
 left. The FFA winner is then the seat with the most POINTS, dead or alive, and
@@ -15,7 +16,9 @@ not the seat still standing (§7).
 Section references (§n) are to docs/RULES.md.
 """
 
-from .board import ELIM_POINTS, MODE_TEAMS, SEAT_NAMES, move_str
+from .board import (
+    ELIM_POINTS, KING, MODE_TEAMS, PC_COLOR, PC_TYPE, SEAT_NAMES, move_str,
+)
 from . import movegen as gen
 
 #: A draw pays every seat still in the game +10 (§8.2): threefold repetition,
@@ -44,6 +47,20 @@ def result_text(board):
     if len(names) == 1:
         return "%s wins on %d points" % (names[0], top)
     return "%s tie on %d points" % (", ".join(names), top)
+
+
+def king_taken(board):
+    """The Teams seat whose king was taken, which has lost (§7.1), or None.
+
+    Board.make takes such a seat out, and in a Teams game nothing else does.
+    """
+    if board.mode == MODE_TEAMS:
+        for seat in range(4):
+            if not board.alive[seat] and board.kings[seat] < 0 and not any(
+                    p and PC_TYPE[p] == KING and PC_COLOR[p] == seat
+                    for p in board.sq):
+                return seat
+    return None
 
 
 def next_out(board):
@@ -103,7 +120,7 @@ def resolve(board):
     Mutates `board`: in FFA the eliminations are part of the position. Returns
     None while play continues, else a dict with `over` (a short reason),
     `seat`, and `text`. In FFA `seat` is the winner on points, or None when the
-    top score is shared; in Teams it is the stuck seat.
+    top score is shared; in Teams it is the seat that is stuck or lost its king.
 
     Terminates: each pass either returns, or removes a seat, and the alive mask
     only shrinks.
@@ -118,6 +135,10 @@ def resolve(board):
                     "text": result_text(board)}
 
         if board.mode == MODE_TEAMS:
+            seat = king_taken(board)
+            if seat is not None:
+                return {"over": "king taken", "seat": seat,
+                        "text": "king taken: %s" % SEAT_NAMES[seat]}
             if gen.has_legal(board):
                 return None
             over = "checkmate" if gen.in_check(board, board.turn) \
@@ -194,7 +215,8 @@ def ending_text(board, reason):
 def play_token(board, token):
     """Apply a from-to move token and settle the position. Returns the move.
 
-    Returns None and leaves the board untouched when no legal move matches.
+    Returns None and leaves the board untouched when no legal move matches, or
+    when a king was taken in Teams and the game is over (§7.1).
 
     A move list does not encode eliminations, so a receiver replaying one has
     to apply the same rule the sender did: in FFA a seat with no legal moves
@@ -204,7 +226,7 @@ def play_token(board, token):
     caller. It was copied three times and one copy left the resolve out, so
     no FFA game that finished could be exported from the GUI.
     """
-    m = gen.find_legal(board, token)
+    m = None if king_taken(board) is not None else gen.find_legal(board, token)
     if m is None:
         return None
     board.make(m)

@@ -106,8 +106,7 @@ typedef struct {
  * and an A/B must never be able to move them. A promoted queen is worth 1, not
  * 9, which is why PQUEEN is a separate piece type at all.
  * KING does happen: a third seat opens a line onto a king, and the next seat
- * takes it before its owner moves. 31 of 3,245 replayed FFA games. Whether the
- * rules allow it is open, see RULES.md section 14 item 9.
+ * takes it before its owner moves (RULES.md 7.1). 31 of 3,245 replayed games.
  * ponytail: no spare-king row (+3); Tetrarch has one king per seat. */
 /* RULES.md 8.2. Checkmating an opponent pays +20; being stalemated pays the
  * stalemated seat itself +20. The zombie-king row (+10 to each remaining seat)
@@ -169,6 +168,7 @@ typedef struct {
     uint8_t victim;
     uint8_t mover;
     uint8_t scored;
+    uint8_t out;         /* 1 + the seat whose king was taken, or 0 */
 } TtUndo;
 
 static TtParams P;
@@ -900,9 +900,19 @@ void tt_make(TtBoard *b, uint32_t m, TtUndo *u)
     }
 
     if (P.pc_type[piece] == KING) b->kings[mover] = (int16_t)to;
+    /* A seat whose king is taken leaves the game with it (7.1). Before the turn
+     * moves on, which has to pass over that seat. */
+    u->out = 0;
     if (captured && P.pc_type[captured] == KING) {
         int cc = P.pc_color[captured];
-        if (cc < 4) b->kings[cc] = -1;
+        if (cc < 4) {
+            b->kings[cc] = -1;
+            if (b->alive[cc]) {
+                b->alive[cc] = 0;
+                key ^= P.zob_alive[cc];
+                u->out = (uint8_t)(cc + 1);
+            }
+        }
     }
 
     /* Rights lost: the king moved, a rook left home, or a rook was captured
@@ -1019,10 +1029,22 @@ void tt_unmake(TtBoard *b, uint32_t m, const TtUndo *u)
     memcpy(b->ck, u->ck, sizeof(b->ck));
     memcpy(b->cq, u->cq, sizeof(b->cq));
     memcpy(b->kings, u->kings, sizeof(b->kings));
+    if (u->out) b->alive[u->out - 1] = 1;
     b->halfmove = u->halfmove;
     b->turn = u->mover;
     b->key = u->key;
     if (oc) occ_key = u->key;
+}
+
+/* Does the move take the king of a seat that is still in the game? In Teams
+ * that wins at once, so it is legal whatever happens to the mover's own king.
+ * In FFA the owner leaves with its attacks, and the own king has to be safe
+ * after that (7.1). */
+static inline int takes_live_king(const TtBoard *b, uint32_t m)
+{
+    uint8_t p = b->sq[MV_TO(m)];
+    return p && P.pc_type[p] == KING && P.pc_color[p] < 4
+        && b->alive[P.pc_color[p]];
 }
 
 /* --- pins, and the legality fast path -------------------------------------
@@ -1233,7 +1255,8 @@ static int surely_legal(uint32_t m, int king, const Pin *pins, int npins,
  * it and the king is still empty (they were empty, `to` is not one of them,
  * and vacating `frm` only empties more), the king has not moved (frm != king;
  * castling is a king move and falls out here too), and nothing about who is
- * hostile to whom changes inside tt_make. So the same attack is there after
+ * hostile to whom changes inside tt_make -- except when it takes a king, which
+ * is declined below for that reason. So the same attack is there after
  * the move and the scan would reject it. Like surely_legal this is one-sided:
  * "certainly illegal" or "do not know", and selftest compares it against the
  * scan on every move of every position it samples. */
@@ -1299,28 +1322,37 @@ static void compute_evasions(const TtBoard *b, int me, int king, uint64_t ev[4])
  * run before it: `to` itself is never read by the scan, the king's old square
  * has to be empty for a slider to see through it, and nothing else a king step
  * changes is on the board. Exact both ways, so an illegal step is never made.
- * Castling moves a second piece and keeps the scan after the move. */
+ * Castling moves a second piece and keeps the scan after the move. A step that
+ * takes a king is always legal in Teams, and in FFA the owner's attacks are
+ * gone with it. */
 static inline int king_step_attacked(TtBoard *b, uint32_t m, int me)
 {
     int frm = MV_FROM(m), r;
     uint8_t p = b->sq[frm];
     b->sq[frm] = 0;
     r = tt_is_attacked(b, MV_TO(m), me);
+    if (r && takes_live_king(b, m)) {
+        int owner = P.pc_color[b->sq[MV_TO(m)]];
+        b->alive[owner] = 0;
+        r = b->mode == MODE_FFA && tt_is_attacked(b, MV_TO(m), me);
+        b->alive[owner] = 1;
+    }
     b->sq[frm] = p;
     return r;
 }
 
 /* 1 when the move certainly leaves this seat's king attacked; only meaningful
  * in check, with `ev` from compute_evasions. Never says legal. */
-static inline int surely_illegal(uint32_t m, int king, const uint64_t ev[4])
+static inline int surely_illegal(const TtBoard *b, uint32_t m, int king,
+                                 const uint64_t ev[4])
 {
 #ifdef NO_PIN_FASTPATH
-    (void)m; (void)king; (void)ev;
+    (void)b; (void)m; (void)king; (void)ev;
     return 0;
 #else
     int to = MV_TO(m);
     if (MV_FLAG(m) == F_EP || MV_FROM(m) == king) return 0;
-    return !((ev[to >> 6] >> (to & 63)) & 1);
+    return !((ev[to >> 6] >> (to & 63)) & 1) && !takes_live_king(b, m);
 #endif
 }
 
@@ -1343,8 +1375,9 @@ int tt_legality_disagreements(TtBoard *b)
     if (in_chk) compute_evasions(b, me, king0, evade);
     for (i = 0; i < n; i++) {
         int king, really, legal_claim, illegal_claim;
+        int wins = b->mode != MODE_FFA && takes_live_king(b, buf[i]);
         legal_claim = surely_legal(buf[i], king0, pins, npins, in_chk);
-        illegal_claim = in_chk && surely_illegal(buf[i], king0, evade);
+        illegal_claim = in_chk && surely_illegal(b, buf[i], king0, evade);
         /* The king step test claims one or the other for every plain step. */
         if (king0 >= 0 && MV_FROM(buf[i]) == king0 &&
             MV_FLAG(buf[i]) == F_NORMAL) {
@@ -1354,7 +1387,7 @@ int tt_legality_disagreements(TtBoard *b)
         if (!legal_claim && !illegal_claim) continue;
         tt_make(b, buf[i], &u);
         king = b->kings[me];
-        really = king < 0 || !tt_is_attacked(b, king, me);
+        really = wins || king < 0 || !tt_is_attacked(b, king, me);
         tt_unmake(b, buf[i], &u);
         /* Both claims at once is itself a contradiction. */
         if (legal_claim && !really) bad++;
@@ -1651,11 +1684,12 @@ int tt_gen_legal(TtBoard *b, uint32_t *out)
     if (in_chk) compute_evasions(b, me, king0, evade);
     for (i = 0; i < n; i++) {
         int king, ok;
-        if (surely_legal(buf[i], king0, pins, npins, in_chk)) {
+        if (surely_legal(buf[i], king0, pins, npins, in_chk)
+            || (b->mode != MODE_FFA && takes_live_king(b, buf[i]))) {
             out[k++] = buf[i];
             continue;
         }
-        if (in_chk && surely_illegal(buf[i], king0, evade)) continue;
+        if (in_chk && surely_illegal(b, buf[i], king0, evade)) continue;
         tt_make(b, buf[i], &u);
         king = b->kings[me];
         ok = king < 0 || !tt_is_attacked(b, king, me);
@@ -3568,6 +3602,18 @@ static void killer_store(int ply, uint32_t m)
     killers[ply][0] = m;
 }
 
+/* What a capture is worth to move ordering. A live king comes before any other
+ * capture: it wins a Teams game and takes a seat out of an FFA one, and the
+ * piece table prices it at 0. */
+#define KING_ORDER 4000
+static inline int victim_value(const TtBoard *b, uint8_t victim)
+{
+    if (!victim) return P.piece_value[PAWN];             /* en passant */
+    if (P.pc_type[victim] == KING && P.pc_color[victim] < 4
+        && b->alive[P.pc_color[victim]]) return KING_ORDER;
+    return P.piece_value[P.pc_type[victim]];
+}
+
 /* MVV-LVA, with the transposition move first.
  *
  * Returns the number of captures and, through `loud` when it is non-null, the
@@ -3601,8 +3647,7 @@ static int score_moves(const TtBoard *b, const uint32_t *restrict moves,
         caps += capture;
         louds += capture || MV_PROMO(m);
         if (capture) {
-            int vv = victim ? P.piece_value[P.pc_type[victim]]
-                            : P.piece_value[PAWN];
+            int vv = victim_value(b, victim);
             int av = P.piece_value[P.pc_type[b->sq[MV_FROM(m)]]];
             /* SEE keeps captures in the same band -- it spans about +/-900
              * against a 65,536 base, so a losing capture still sorts above
@@ -3655,8 +3700,7 @@ static int score_captures(const TtBoard *b, const uint32_t *restrict moves,
         uint8_t victim = b->sq[MV_TO(m)];
         int32_t s = 0;
         if (victim || MV_FLAG(m) == F_EP) {
-            int vv = victim ? P.piece_value[P.pc_type[victim]]
-                            : P.piece_value[PAWN];
+            int vv = victim_value(b, victim);
             int av = P.piece_value[P.pc_type[b->sq[MV_FROM(m)]]];
             s = (1 << 16) + (see_order ? tt_see(b, m) : vv * 16 - av);
             if (MV_PROMO(m)) s += (1 << 15);
@@ -3723,7 +3767,7 @@ static int pick_move(uint32_t *moves, int32_t *scores, int n, int i)
 static inline int32_t capture_score(const TtBoard *b, uint32_t m)
 {
     uint8_t victim = b->sq[MV_TO(m)];
-    int vv = victim ? P.piece_value[P.pc_type[victim]] : P.piece_value[PAWN];
+    int vv = victim_value(b, victim);
     int av = P.piece_value[P.pc_type[b->sq[MV_FROM(m)]]];
     return (1 << 16) + (use_see_order ? tt_see(b, m) : vv * 16 - av);
 }
@@ -3914,6 +3958,7 @@ static int32_t qsearch(TtBoard *b, int32_t alpha, int32_t beta, int ply)
         else if (!sorted) sorted = pick_move(moves, scores, n, i);
         /* In check every legal move is a candidate; otherwise captures only. */
         if (!in_chk && !is_capture(b, moves[i])) continue;
+        if (takes_live_king(b, moves[i])) return MATE_SCORE - (ply + 1);
         picked++;
         /* A capture that loses material once the exchange settles is not a
          * line worth a subtree. Promotions are exempt: SEE prices the pieces
@@ -3921,7 +3966,7 @@ static int32_t qsearch(TtBoard *b, int32_t alpha, int32_t beta, int ply)
         if (use_see_prune && !in_chk && !MV_PROMO(moves[i])
             && !see_surely_nonneg(b, moves[i])
             && tt_see(b, moves[i]) < 0) continue;
-        if (in_chk && surely_illegal(moves[i], king0, evade)) continue;
+        if (in_chk && surely_illegal(b, moves[i], king0, evade)) continue;
         if (npins < 0) npins = in_chk ? 0 : compute_pins(b, me, king0, pins);
         skip = surely_legal(moves[i], king0, pins, npins, in_chk);
         if (!skip && MV_FROM(moves[i]) == king0 && MV_FLAG(moves[i]) == F_NORMAL) {
@@ -4196,6 +4241,13 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         if (ns) pick_special(moves, sp, &ns, i);
         else if (!sorted) sorted = pick_move(moves, scores, n, i);
         is_capture_before = is_capture(b, moves[i]);
+        if (is_capture_before && takes_live_king(b, moves[i])) {
+            /* Wins at once (7.1), and no move is better. */
+            legal++;
+            best = MATE_SCORE - (ply + 1);
+            best_move = moves[i];
+            break;
+        }
         if (is_capture_before || MV_PROMO(moves[i])) louds_seen++;
 
         /* Drop the quiet tail without even making the move. `legal >= 1` and
@@ -4210,7 +4262,7 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         }
         if (!is_capture_before) quiets++;
 
-        if (in_chk && surely_illegal(moves[i], king0, evade)) continue;
+        if (in_chk && surely_illegal(b, moves[i], king0, evade)) continue;
         if (npins < 0) npins = in_chk ? 0 : compute_pins(b, me, king0, pins);
         skip = surely_legal(moves[i], king0, pins, npins, in_chk);
         if (!skip && MV_FROM(moves[i]) == king0 && MV_FLAG(moves[i]) == F_NORMAL) {
@@ -4452,11 +4504,8 @@ static void ffa_award_elimination(TtBoard *b, int seat)
 {
     int king = b->kings[seat], c, t;
     if (b->mode != MODE_FFA) return;
-    /* A seat with no king is NOT stalemated, so it is not paid the stalemate
-     * bonus. Folding king < 0 into the stalemate branch scored that seat's
-     * elimination backwards on any FEN4 that simply omits a king. Nobody is
-     * paid here: who should be is §14 item 9's question, and inventing an
-     * answer would put points in a game that awarded none. */
+    /* Only a FEN4 can hold a live seat without a king: tt_make takes the seat
+     * out with its king. It is not stalemated, and nobody mated it. */
     if (king < 0) return;
     if (!tt_is_attacked(b, king, seat)) {
         b->points[seat] = (uint16_t)(b->points[seat] + FFA_ELIM_POINTS);
@@ -4647,7 +4696,7 @@ static int ffa_mated(TtBoard *b, int seat)
     n = tt_gen_pseudo(b, buf);
     compute_evasions(b, seat, king, evade);
     for (i = 0; i < n && !found; i++) {
-        if (MV_FROM(buf[i]) == king || surely_illegal(buf[i], king, evade))
+        if (MV_FROM(buf[i]) == king || surely_illegal(b, buf[i], king, evade))
             continue;                           /* no castling out of check */
         tt_make(b, buf[i], &u);
         found = !tt_is_attacked(b, king, seat);
@@ -4997,7 +5046,7 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
             continue;
         }
         if (quiet) quiets++;
-        if (in_chk && surely_illegal(moves[i], king0, evade)) continue;
+        if (in_chk && surely_illegal(b, moves[i], king0, evade)) continue;
         if (npins < 0) npins = in_chk ? 0 : compute_pins(b, me, king0, pins);
         skip = surely_legal(moves[i], king0, pins, npins, in_chk);
         if (!skip && MV_FROM(moves[i]) == king0 && MV_FLAG(moves[i]) == F_NORMAL) {
@@ -5200,7 +5249,14 @@ void tt_search(TtBoard *b, int depth, uint64_t node_limit, TtResult *out)
         int king, skip;
         int32_t score;
         pick_move(moves, scores, n, i);
-        if (in_chk && surely_illegal(moves[i], king0, evade)) continue;
+        if (takes_live_king(b, moves[i])) {
+            legal++;
+            done++;
+            best = MATE_SCORE - 1;
+            best_move = moves[i];
+            break;
+        }
+        if (in_chk && surely_illegal(b, moves[i], king0, evade)) continue;
         skip = surely_legal(moves[i], king0, pins, npins, in_chk);
         if (!skip && MV_FROM(moves[i]) == king0 && MV_FLAG(moves[i]) == F_NORMAL) {
             if (king_step_attacked(b, moves[i], me)) continue;
