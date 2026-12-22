@@ -5086,13 +5086,51 @@ int tt_get_ffa_quiesce(void) { return use_ffa_quiesce; }
 static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
                         int root, int ply);
 
+/* --- FFATempo (default off, PENDING) ---------------------------------------
+ *
+ * The net has no input for whose turn it is, and an FFA leaf is read for the root
+ * with any seat to move. The opponents who still move before the root are not
+ * priced, so a leaf looks better the more of them there are.
+ *
+ * Centipawns by the number of live seats and of opponents who still move before the
+ * root, added to the evaluation of a leaf. Fitted to net-ffa3 on its own games: the
+ * value of a leaf against a search from there to the root's next turn. With four
+ * live seats it drops by 70, 125 and 180 for 1, 2 and 3 opponents, with three by 24
+ * and 51, with two by 26. With quiescence on, which sees most of the same threats,
+ * by 8, 24 and 47, by 2 and 8, and by 4. The table holds about 0.6 of that. The
+ * factor comes from the prototype's table, 30, 50 and 80 for net-ffa2, which drops by
+ * 49, 88 and 126 and screened at +34.10 +/- 11.42. Another net needs another table.
+ *
+ * Only with a net, whose scale the table is in. The stand-in for a repetition with
+ * FFARepPoints off is not a leaf and stays the plain evaluation.
+ * State: docs/AB.md. */
+static int use_ffa_tempo = 0;
+static const int32_t ffa_tempo_cp[2][5][4] = {  /* FFAQuiesce off, on; live seats */
+    {{0}, {0}, {0, -15}, {0, -15, -30}, {0, -45, -70, -115}},
+    {{0}, {0}, {0, 0}, {0, 0, -5}, {0, -5, -15, -30}}};
+
+void tt_set_ffa_tempo(int on) { use_ffa_tempo = on ? 1 : 0; }
+int tt_get_ffa_tempo(void) { return use_ffa_tempo; }
+
+/* The evaluation of an FFA leaf, for the root seat. */
+static int32_t ffa_leaf_eval(const TtBoard *b, int root)
+{
+    int32_t v = eval_for(b, root);
+    int seat, waiting = 0;
+
+    if (!use_ffa_tempo || !nn_loaded) return v;
+    for (seat = b->turn; seat != root; seat = (seat + 1) & 3)
+        waiting += b->alive[seat] != 0;
+    return v + ffa_tempo_cp[use_ffa_quiesce][ffa_alive_count(b)][waiting];
+}
+
 /* A node at depth <= 0. `in_chk` is only for the legality of the captures. */
 static int32_t ffa_quiesce(TtBoard *b, int depth, int32_t alpha, int32_t beta,
                            int root, int ply, int in_chk)
 {
     int me = b->turn, maximising = me == root, king0 = b->kings[me];
     int npins = -1, ns, k, next = me;
-    int32_t best = eval_for(b, root), score;
+    int32_t best = ffa_leaf_eval(b, root), score;
     Special *sp = special_buf[ply];
     Pin pins[8];
     TtUndo u;
@@ -5299,10 +5337,10 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         }
     }
 
-    if (ply >= MAX_DEPTH - 2) return eval_for(b, root);
+    if (ply >= MAX_DEPTH - 2) return ffa_leaf_eval(b, root);
     king0 = b->kings[me];
     if (depth <= 0) {
-        if (!use_ffa_quiesce || depth <= -FFA_QS_PLIES) return eval_for(b, root);
+        if (!use_ffa_quiesce || depth <= -FFA_QS_PLIES) return ffa_leaf_eval(b, root);
         in_chk = checks >= 0 ? checks >> me & 1
                  : king0 >= 0 && tt_is_attacked(b, king0, me);
         return ffa_quiesce(b, depth, alpha, beta, root, ply, in_chk);

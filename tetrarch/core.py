@@ -321,7 +321,7 @@ def _declare(lib):
     lib.tt_set_root_hint.argtypes = [ctypes.c_uint32]
     for name in ("null_move", "rfp", "ffa_killers", "ffa_lmr", "ffa_lmp",
                  "ffa_points_goal", "ffa_rep_points",
-                 "ffa_mate_at_once", "ffa_quiesce"):
+                 "ffa_mate_at_once", "ffa_quiesce", "ffa_tempo"):
         getattr(lib, "tt_set_" + name).argtypes = [ctypes.c_int]
         getattr(lib, "tt_get_" + name).restype = ctypes.c_int
     lib.tt_set_null_params.argtypes = [ctypes.c_int, ctypes.c_int]
@@ -832,6 +832,17 @@ def set_ffa_quiesce(on):
 
 def ffa_quiesce_enabled():
     return bool(load().tt_get_ffa_quiesce())
+
+
+def set_ffa_tempo(on):
+    """Correct an FFA leaf for whose turn it is, which the net cannot see. Does
+    nothing without a net. Default off, PENDING its A/B (docs/AB.md). The table
+    keeps scores from before the change: clear it."""
+    load().tt_set_ffa_tempo(1 if on else 0)
+
+
+def ffa_tempo_enabled():
+    return bool(load().tt_get_ffa_tempo())
 
 
 def ffa_capture_table():

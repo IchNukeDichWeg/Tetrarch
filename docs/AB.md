@@ -2148,6 +2148,29 @@ the old rules; why was not measured. It costs depth: 320 book positions to depth
 take 24 to 29% more nodes with it (the median position 36 to 46%), at about the same
 speed. So the gain at fixed nodes is not one at fixed time until that is measured.
 
+### FFA leaves and whose turn it is -- built 22.12.2026, default off, PENDING its A/B
+
+`FFATempo` adds a fixed correction to an FFA leaf. The net cannot see whose turn it
+is, so a leaf looks better the more opponents still move before the root. Mean change
+from the value of a leaf to a search from there to the root's next turn, in
+centipawns:
+
+| live seats | opponents still to move | net-ffa2 | net-ffa3 | net-ffa3 with `FFAQuiesce` |
+|---|---|---|---|---|
+| 4 | 3 | −126 | −180 | −47 |
+| 4 | 2 | −88 | −125 | −24 |
+| 4 | 1 | −49 | −70 | −8 |
+| 3 | 2 | | −51 | −8 |
+| 3 | 1 | | −24 | −2 |
+| 2 | 1 | | −26 | −4 |
+
+Quiescence removes most of it, so the two options repair much of the same fault and
+their gains will not add up. The option holds one table for each case, about 0.6 of
+the drop. A prototype fitted to net-ffa2 (80, 50 and 30 for 3, 2 and 1 seats, dead
+ones counted) screened at +34.10 ± 11.42 over 2,000 games at 20,000 nodes, under the
+rules before 22.12.2026. The tables in the tree have not played a match yet. Another
+net needs another table.
+
 ### Threads -- built 22.12.2026, default 1, PENDING its A/B
 
 `Threads` runs the same search several times at once on one hash table (Lazy SMP).

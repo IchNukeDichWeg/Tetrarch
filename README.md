@@ -209,8 +209,8 @@ the search plays for them. One net, net-ffa3, covers all five setups. It was tra
   taken, and a draw pays by the number of players left. In Teams taking a king wins. v11
   may play an illegal move in such a position.
 - New: `Threads`, FFA MultiPV and a larger `Hash`.
-- Built and off until fixed time has decided: history ordering with a malus (Teams) and
-  quiescence (FFA).
+- Built and off until fixed time has decided: history ordering with a malus (Teams),
+  quiescence and a correction for whose turn it is (FFA).
 
 **Known limits.** The use of the clock is measured at a fixed time per move only. Under a
 real clock the engine spends more of the game's time early, and that is not measured yet;

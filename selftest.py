@@ -3213,6 +3213,7 @@ SEARCH_TOGGLES = (
     ("FFAMateAtOnce", core.set_ffa_mate_at_once, core.ffa_mate_at_once_enabled,
      "ffa", True),
     ("FFAQuiesce", core.set_ffa_quiesce, core.ffa_quiesce_enabled, "ffa", False),
+    ("FFATempo", core.set_ffa_tempo, core.ffa_tempo_enabled, "ffa", False),
 )
 
 
@@ -3517,6 +3518,7 @@ def _paranoid_job(index):
     # A quarter runs on the old mate rule, so both sides of the toggle are held.
     core.set_ffa_mate_at_once(index % 8 < 6)
     core.set_ffa_quiesce(index % 3 == 0)
+    core.set_ffa_tempo(index % 4 == 1)      # with a net, or it does nothing
     for depth in (1, 2) if heavy else (1, 2, 3):
         core.clear_hash()
         got = core.search(b, depth).score
@@ -3542,6 +3544,7 @@ def _paranoid_job(index):
         tested += 1
     core.set_ffa_mate_at_once(True)
     core.set_ffa_quiesce(False)
+    core.set_ffa_tempo(False)
     for setter, was in restore:
         setter(was)
     # Did any line in this position actually eliminate somebody? Counted so
@@ -3629,6 +3632,7 @@ def _leaf_job(index):
         setter(False)
     core.set_ffa_mate_at_once(index % 8 < 6)
     core.set_ffa_quiesce(True)
+    core.set_ffa_tempo(index % 4 > 1)       # with a net and without
     compared = moved = kings = passes = 0
     wrong = []
     try:
@@ -3650,7 +3654,7 @@ def _leaf_job(index):
                     continue
                 got = core.ffa_leaf(b, root)
                 compared += 1
-                moved += want != search._eval_for(b, root)
+                moved += want != search._ffa_leaf_eval(b, root)
                 kings += kind == 2 and root == b.turn
                 if b.ep[b.turn] and game.next_out(b) is None:
                     after = b.copy()
@@ -3662,6 +3666,7 @@ def _leaf_job(index):
                                  % (got, want, root, b.to_fen4()))
     finally:
         core.set_ffa_quiesce(False)
+        core.set_ffa_tempo(False)
         core.set_ffa_mate_at_once(True)
         for setter, was in restore:
             setter(was)
@@ -3683,6 +3688,45 @@ def test_ffa_quiesce(workers=1):
           "%d compared, %d not the evaluation, %d with a king to take, %d where "
           "a pass mates; %d wrong %r"
           % (compared, moved, kings, passes, len(wrong), wrong[:1]))
+
+    # FFATempo's values written out: the comparison above cannot see a mistake that
+    # both sides make. By live seats and opponents who still move before the root.
+    from tetrarch import nnue
+    want = {(2, 0): 0, (2, 1): -15, (3, 0): 0, (3, 1): -15, (3, 2): -30,
+            (4, 0): 0, (4, 1): -45, (4, 2): -70, (4, 3): -115}
+    seen, wrong, rng = {}, [], random.Random(7)
+    core.load_net(nnue.Net.load(_probe_net()))
+    try:
+        for number in range(300):
+            b = _sparse_ffa(rng)
+            for seat in rng.sample(range(4), number % 3):
+                if seat != b.turn:
+                    b.eliminate(seat)
+            if game.next_out(b) is not None:
+                continue                        # that seat leaves at once
+            for root in range(4):
+                if not b.alive[root]:
+                    continue
+                off = core.ffa_leaf(b, root)
+                if off != search._eval_for(b, root):
+                    continue                    # a mate or a claim, not a leaf
+                core.set_ffa_tempo(True)
+                on = core.ffa_leaf(b, root)
+                core.set_ffa_tempo(False)
+                waiting, seat = 0, b.turn
+                while seat != root:
+                    waiting += b.alive[seat]
+                    seat = (seat + 1) % 4
+                key = (sum(b.alive), waiting)
+                seen[key] = seen.get(key, 0) + 1
+                if on - off != want[key]:
+                    wrong.append((key, on - off))
+    finally:
+        core.set_ffa_tempo(False)
+        core.unload_net()
+    check("FFATempo adds its value for the live seats and who still moves",
+          not wrong and set(seen) == set(want),
+          "%s, %d wrong %r" % (sorted(seen.items()), len(wrong), wrong[:2]))
 
     # The root takes a king below depth 0 and that mates the next seat. Rare
     # enough that the boards above have none.
@@ -6852,6 +6896,7 @@ def test_option_wiring():
         "FFARepPoints": core.ffa_rep_points_enabled,
         "FFAMateAtOnce": core.ffa_mate_at_once_enabled,
         "FFAQuiesce": core.ffa_quiesce_enabled,
+        "FFATempo": core.ffa_tempo_enabled,
         "FFATT": core.ffa_tt_enabled,
         "Repetitions": core.rep_detect_enabled,
         "SEEOrder": core.see_order_enabled,
@@ -6874,6 +6919,7 @@ def test_option_wiring():
         "FFALMP": "ffa_lmp", "FFAPointsGoal": "ffa_points_goal",
         "FFARepPoints": "ffa_rep_points",
         "FFAMateAtOnce": "ffa_mate_at_once", "FFAQuiesce": "ffa_quiesce",
+        "FFATempo": "ffa_tempo",
         "FFATT": "ffa_tt",
         "Repetitions": "rep_detect", "SEEOrder": "see_order",
         "SEEPrune": "see_prune", "Mobility": "mobility"}

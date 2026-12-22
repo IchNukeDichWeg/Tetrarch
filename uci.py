@@ -413,6 +413,8 @@ class Engine:
         print("option name FFAMateAtOnce type check default true")
         # Captures below depth 0. Pending its A/B.
         print("option name FFAQuiesce type check default false")
+        # A leaf corrected for whose turn it is. Pending its A/B.
+        print("option name FFATempo type check default false")
         # A draw the search is walking into has to score as one. Off is for
         # measuring the difference, not for playing.
         print("option name Repetitions type check default true")
@@ -534,6 +536,9 @@ class Engine:
             core.clear_hash()       # the table holds the other rule's scores
         elif name == "ffaquiesce":
             core.set_ffa_quiesce(_flag(value))
+            core.clear_hash()       # the table holds scores without it
+        elif name == "ffatempo":
+            core.set_ffa_tempo(_flag(value))
             core.clear_hash()       # the table holds scores without it
         elif name in ("nullmovemindepth", "nullmover"):
             if name == "nullmovemindepth":

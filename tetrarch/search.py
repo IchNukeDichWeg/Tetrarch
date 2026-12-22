@@ -472,10 +472,27 @@ def _ffa_final(board, root, ply):
 FFA_QS_PLIES = 6
 
 
+#: ffa_tempo_cp in src/c/tetrarch.c, which says where it comes from: by FFAQuiesce,
+#: live seats, and opponents who still move before the root.
+FFA_TEMPO_CP = (((), (), (0, -15), (0, -15, -30), (0, -45, -70, -115)),
+                ((), (), (0, 0), (0, 0, -5), (0, -5, -15, -30)))
+
+
+def _ffa_leaf_eval(board, root):
+    """The evaluation of an FFA leaf for the root seat, with FFATempo's
+    correction when that is on and a net is loaded."""
+    value = _eval_for(board, root)
+    if core.ffa_tempo_enabled() and core.net_loaded():
+        waiting = sum(board.alive[(board.turn + i) % 4]
+                      for i in range((root - board.turn) % 4))
+        value += FFA_TEMPO_CP[core.ffa_quiesce_enabled()][sum(board.alive)][waiting]
+    return value
+
+
 def _ffa_quiesce(board, root, depth, ply, claimable):
     """FFA quiescence, unpruned, in check or not."""
     me = board.turn
-    values = [_eval_for(board, root)]
+    values = [_ffa_leaf_eval(board, root)]
     for m in gen.gen_legal(board):
         victim = board.sq[(m >> 8) & 255]
         owner = PC_COLOR[victim] if victim else 4
@@ -541,7 +558,7 @@ def reference_paranoid(board, root, depth, ply=0, claimable=None):
             return score
     if depth <= 0:
         if not core.ffa_quiesce_enabled() or depth <= -FFA_QS_PLIES:
-            return _eval_for(board, root)
+            return _ffa_leaf_eval(board, root)
         return _ffa_quiesce(board, root, depth, ply, claimable)
 
     legal = gen.gen_legal(board)
