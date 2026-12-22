@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# The v12 candidates on two wide CPU boxes, about six hours each.
+# The v12 candidates on two wide CPU boxes, about seven hours each, cut at 7.75.
 #
 # Box 1, one change at a time, 10,000 games each, both sides the same tree:
 #   malus     Teams  History + HistoryMalus on against off
 #   quiesce   FFA    FFAQuiesce on against off
+#   tempo     FFA    FFATempo on against off
 #   rfp100    Teams  RFPMargin 100 against 150
 #   rules     FFA    this tree against v11. v11 does not know the corrected rules: in
 #                    300 test games it made 13 illegal moves. Those games are not
@@ -15,6 +16,9 @@
 #                    10,000 game confirm against net-ffa3 (ffa3-box.sh's recipe)
 #   threads   Teams  Threads 2 against 1, 4,000 games
 #   threads   FFA    Threads 2 against 1, 4,000 games
+#   both      FFA    FFATempo on against off with FFAQuiesce on both sides, 10,000
+#                    games. The two repair much of the same fault, so "tempo" does
+#                    not say what this one does.
 #
 # Instrument: FIXED TIME, hash 16, workers nproc / 2. Teams classic from random
 # openings at movetime 200, FFA from books/book-ffa20k.txt at movetime 100. The
@@ -41,7 +45,7 @@ FULL=2500 THREAD=1000 SCREEN=500 GAMES=300000 EPOCHS=4
 if [ "${2:-}" = smoke ]; then
   TAG=$TAG-smoke FULL=2 THREAD=2 SCREEN=2 GAMES=60 EPOCHS=1
 fi
-HARD_STOP_H=6.5
+HARD_STOP_H=7.75
 W=$(( $(nproc) / 2 ))
 W4=$(( $(nproc) / 4 ))
 OUT=runs/ab LOGS=runs/logs STATE=runs/state-$TAG
@@ -118,8 +122,9 @@ if [ "$BOX" = 1 ]; then
   fi
   match malus   $FULL 121 1.45 "${TEAMS[@]}" --workers "$W" --opt-a History=true --opt-a HistoryMalus=true
   match quiesce $FULL 122 2.75 "${FFA[@]}"   --workers "$W" --opt-a FFAQuiesce=true
-  match rfp100  $FULL 123 4.0  "${TEAMS[@]}" --workers "$W" --opt-a RFPMargin=100
-  match rules   $FULL 124 5.25 "${FFA[@]}"   --workers "$W" --engine-b "python3 $OLD/uci.py"
+  match tempo   $FULL 130 4.0  "${FFA[@]}"   --workers "$W" --opt-a FFATempo=true
+  match rfp100  $FULL 123 5.25 "${TEAMS[@]}" --workers "$W" --opt-a RFPMargin=100
+  match rules   $FULL 124 6.5  "${FFA[@]}"   --workers "$W" --engine-b "python3 $OLD/uci.py"
   match null    $FULL 125 $HARD_STOP_H "${FFA[@]}" --workers "$W"
 else
   # Memory: a cached position is ~154 bytes, a game ~180 of them, and the build
@@ -164,6 +169,8 @@ else
     say "TRAINING LEFT NO NET, on to the Threads matches"
   fi
   match threads-teams $THREAD 128 5.6 "${TEAMS[@]}" --workers "$W4" --opt-a Threads=2
-  match threads-ffa   $THREAD 129 $HARD_STOP_H "${FFA[@]}" --workers "$W4" --opt-a Threads=2
+  match threads-ffa   $THREAD 129 6.5 "${FFA[@]}" --workers "$W4" --opt-a Threads=2
+  match both    $FULL 131 $HARD_STOP_H "${FFA[@]}" --workers "$W" \
+    --opt-a FFAQuiesce=true --opt-a FFATempo=true --opt-b FFAQuiesce=true
 fi
 stage "all stages through"
