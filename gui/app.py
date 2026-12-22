@@ -216,7 +216,8 @@ def _render_state(board, history=()):
         "legal": legal,
         # The client hands these back with the next move. Hex, because a
         # 64-bit key does not fit a JavaScript number. No position older than
-        # the last capture or pawn move can repeat, so the rest is dropped.
+        # the last live capture, pawn move or elimination can repeat, so the
+        # rest is dropped.
         "keys": ["%x" % k for k in
                  (history[-board.halfmove:] if board.halfmove else [])],
         "status": status,
@@ -224,14 +225,18 @@ def _render_state(board, history=()):
     }
 
 
+#: The fifty-move rule ends a game before it can hold more keys than this.
+MAX_KEYS = 4 * game.FIFTY_MOVES
+
+
 def _keys_from(payload):
     """The earlier positions of the game, as _render_state sent them. The
     server keeps no game, so without these it can neither end a threefold
     repetition nor let the engine see one coming (§10.2)."""
     keys = payload.get("keys") or []
-    if not isinstance(keys, list) or len(keys) > game.FIFTY_MOVE_PLIES:
+    if not isinstance(keys, list) or len(keys) > MAX_KEYS:
         raise BadInput("keys must be a list of at most %d position keys"
-                       % game.FIFTY_MOVE_PLIES)
+                       % MAX_KEYS)
     try:
         return [int(k, 16) & (2 ** 64 - 1) for k in keys]
     except (TypeError, ValueError):

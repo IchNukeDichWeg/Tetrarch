@@ -152,6 +152,7 @@ typedef struct {
     uint16_t points[4];
     int16_t ep_target[4];
     int16_t ep_victim[4];
+    int32_t halfmove;
     uint8_t turn;
 } FfaUndo;
 
@@ -951,7 +952,12 @@ void tt_make(TtBoard *b, uint32_t m, TtUndo *u)
         }
     }
 
-    if (P.pc_type[piece] == PAWN || captured || flag == F_EP) b->halfmove = 0;
+    /* A piece of a seat that is out is an obstacle, and taking one is a quiet
+     * move for the fifty-move count (10.1). A king taken has just cleared its
+     * seat, which is what u->out says. */
+    if (P.pc_type[piece] == PAWN || u->out
+        || (captured && P.pc_color[captured] < 4
+            && b->alive[P.pc_color[captured]])) b->halfmove = 0;
     else b->halfmove++;
 
     b->turn = (uint8_t)pass_turn(b, mover, &key);
@@ -3456,7 +3462,9 @@ static int search_aborted;
  * does not.
  *
  * The scan stops at the last irreversible move, which `halfmove` counts: no
- * position before a capture or a pawn advance can equal one after it. Since
+ * position before a capture, a pawn advance or an elimination can equal one
+ * after it. (Taking a dead piece does not reset the count, 10.1, so then the
+ * scan reads further back than it needs.) Since
  * the key includes the side to move and the alive mask, stopping short can
  * only ever miss a repetition, never invent one.
  *
@@ -4544,8 +4552,10 @@ static void ffa_eliminate(TtBoard *b, int seat, FfaUndo *u)
     memcpy(u->points, b->points, sizeof(u->points));
     memcpy(u->ep_target, b->ep_target, sizeof(u->ep_target));
     memcpy(u->ep_victim, b->ep_victim, sizeof(u->ep_victim));
+    u->halfmove = b->halfmove;
     ffa_award_elimination(b, seat);
     b->alive[seat] = 0;
+    b->halfmove = 0;                    /* the count starts again (10.1) */
     b->key ^= P.zob_alive[seat];
     if (b->turn == seat) {
         b->key ^= P.zob_turn[seat];
@@ -4580,6 +4590,7 @@ static void ffa_restore(TtBoard *b, int seat, const FfaUndo *u)
     if (nn_delta_on_for(b->key)) nn_acc_set_key(u->key);
     if (occ_ok && occ_key == b->key) occ_key = u->key;
     b->alive[seat] = 1;
+    b->halfmove = u->halfmove;
     b->turn = u->turn;
     b->key = u->key;
     memcpy(b->points, u->points, sizeof(b->points));
@@ -4755,6 +4766,7 @@ int tt_ffa_elimination_faults(TtBoard *b)
         if (!b->alive[c]) continue;
         ffa_eliminate(b, c, &u);
         bad += b->key != tt_recompute_key(b);
+        bad += b->halfmove != 0;
         bad += c == was.turn && b->ep_target[c] >= 0;
         bad += c != was.turn && b->ep_target[c] != was.ep_target[c];
         ffa_restore(b, c, &u);

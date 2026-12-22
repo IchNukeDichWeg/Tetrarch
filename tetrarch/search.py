@@ -465,7 +465,7 @@ def reference_paranoid(board, root, depth, ply=0, claimable=None):
             # A seat with no move is settled before anybody claims.
             if game.resolve(over):
                 return _ffa_final(over, root, ply + 1)
-            game.finish(over, [])
+            game.claim(over)
             return _ffa_final(over, root, ply)
         if not board.alive[root]:
             return -(MATE_SCORE - ply)

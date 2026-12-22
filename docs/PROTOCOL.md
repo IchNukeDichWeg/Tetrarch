@@ -123,8 +123,7 @@ counted in TEAM moves, not plies, since a team moves once per two seats.
 * **`ponder`** -- `go ponder` is read as an ordinary `go`, and `stop` is
   depth-granular rather than immediate (divergence 5).
 * **The 50-move rule inside the search** -- `match.py` adjudicates the 50-move
-  draw at the game level, and §14 item 2 (the threshold in plies) is still an
-  assumption. Repetition IS in the search: `option name Repetitions`, default
+  draw at the game level (§10.1). Repetition IS in the search: `option name Repetitions`, default
   on, scores the first repeat of a position the game or the line has already
   been through as a draw, over the `position ... moves` history (§10.2; §14
   item 3 records the key it assumes).

@@ -694,7 +694,8 @@ class Board:
         every move (game.next_out), so that seat is the last mover: the nearest
         live seat walking backwards from the seat to move.
         """
-        undo = (seat, self.turn, self.key, list(self.points), self.ep)
+        undo = (seat, self.turn, self.key, list(self.points), self.ep,
+                self.halfmove)
         if self.mode == MODE_FFA:
             self.points = list(self.points)
             king = self.kings[seat]
@@ -713,18 +714,20 @@ class Board:
                         break
         self.alive = list(self.alive)
         self.alive[seat] = False
+        self.halfmove = 0               # the count starts again (§10.1)
         if self.turn == seat:
             self.pass_turn()
         self.recompute_key()
         return undo
 
     def uneliminate(self, undo):
-        seat, turn, key, points, ep = undo
+        seat, turn, key, points, ep, halfmove = undo
         self.alive = list(self.alive)
         self.alive[seat] = True
         self.turn = turn
         self.points = points
         self.ep = ep
+        self.halfmove = halfmove
         self.key = key
 
     def pass_turn(self):
@@ -900,7 +903,12 @@ class Board:
 
         key ^= self._drop_castling(frm, to, piece)
 
-        if PC_TYPE[piece] == PAWN or captured or flag == F_EP:
+        # A piece of a seat that is out is an obstacle, and taking one is a
+        # quiet move for the fifty-move count (§10.1). `alive` is the one from
+        # before the move: a king taken has just cleared its seat.
+        if PC_TYPE[piece] == PAWN or (
+                captured and PC_COLOR[captured] != DEAD_UNKNOWN
+                and undo[5][PC_COLOR[captured]]):
             self.halfmove = 0
         else:
             self.halfmove += 1

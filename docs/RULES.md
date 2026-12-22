@@ -727,22 +727,22 @@ Parsed and preserved; not implemented.
 ### 10.1 Fifty-move rule
 
 **[C]** A 50-move-rule draw exists and awards +10 to each active player [cc-terms].
-FEN4 carries a **single global** half-move counter, reset on any capture or pawn
-advance by any seat -- [fen4] calls the field "ply since last pawn move or capture";
-[athena] calls it `fifty_move_clock` and increments it once per ply.
+FEN4 carries a **single global** half-move counter, reset on any capture of a live
+piece, any pawn advance and any elimination. [fen4] calls the field "ply since last pawn
+move or capture"; [athena] calls it `fifty_move_clock` and increments it once per ply.
 
-> **ASSUMPTION:** the threshold is **50 moves per seat = 200 plies**.
+**The limit is 50 moves for each player still in the game**: 200 plies with four players,
+150 with three, 100 with two. In Teams it is always 200. The draw comes when the count
+reaches the limit. Taking a piece of a player who is out is a quiet move here: that piece
+is an obstacle (§9.1), and the count goes on. (A resignation or a lost clock in a game file
+is outside these rules, see §9.2; `pgn4.replay` leaves the count alone there.)
+
+> `Board.make` and `tt_make` keep the count, an elimination sets it to 0, and
+> `game.finish` tests it. Until after v11 the limit was 200 for any number of players,
+> taking a dead piece started the count again, and an elimination did not.
 >
-> Neither chess.com page states the ply count, and neither reference engine enforces
-> a threshold at all -- [athena] tracks the clock but never tests it, [4pc] has no
-> 50-move logic. The alternative reading is 50 plies (12.5 rounds), which is
-> implausibly short for a 14×14 board. 200 is chosen because chess.com's move
-> numbering advances once per full round, so "50 moves" most naturally means 50 of
-> your own.
->
-> **Cheapest experiment:** shuffle two kings in a live chess.com 4PC game and count.
-> Low priority -- it changes nothing about play strength, only about when a long
-> endgame is scored.
+> A draw comes before a claim (§7) on the same move: the draw ends the game with the
+> move, and a claim is a choice made after it.
 
 ### 10.2 Threefold repetition
 
@@ -953,7 +953,7 @@ Tetrarch's own perft numbers for both setups, both modes, to depth 5, are record
 | # | Item | Status | § |
 |---|------|--------|---|
 | ~~1~~ | ~~Which setup is chess.com's live default~~ | **CLOSED** -- `modern`, "default since 2022" per [cc-lobby]. Tetrarch nonetheless defaults to `classic` by decision, and supports all five | 3.4, 3.5 |
-| 2 | 50-move threshold in plies | **ASSUMPTION: 200** | 10.1 |
+| ~~2~~ | ~~50-move threshold in plies~~ | **CLOSED** -- 50 for each player still in the game: 200, 150 or 100 | 10.1 |
 | ~~9~~ | ~~Can a live, in-check king be captured by an intermediate mover before its own turn?~~ | **CLOSED** -- yes. It wins a Teams game and eliminates the player in FFA | 7.1 |
 | 3 | Repetition key definition | **ASSUMPTION: full Zobrist incl. alive mask, excl. points.** Vacuous in Teams, where points never move. In FFA it has teeth: two positions with the same material and alive mask but a different *holder* of the same captures share a key, so the search will call them one repetition. Same total points, different distribution -- accepted, and recorded here rather than left implicit | 10.2 |
 | 4 | Insufficient material in 4PC | **ASSUMPTION: bare-kings only** | 10.3 |
@@ -967,7 +967,7 @@ Tetrarch's own perft numbers for both setups, both modes, to depth 5, are record
 | 11 | Which piece the §8.3 multi-check bonus is credited to | **ASSUMPTION: the piece that moved.** The rule names one checker -- "with a queen" against "with any other piece" -- so what is counted is the kings the MOVED piece attacks, not every king in check afterwards. A discovered check by a third piece is not covered by the wording at any value, and neither is the rook of a castling move: only the king's destination is tested. Both are left uncredited rather than guessed at. A promoted queen counts as a queen, since the discount exists because a queen forks two lines without moving | 8.3 |
 | 8 | En passant onto an *occupied* skipped square | **ASSUMPTION: one move, captures both**, plain capture suppressed | 5.5 |
 
-Items 2-4 are the ones that could silently corrupt results, and each can wait for the
+Items 3 and 4 are the ones that could silently corrupt results, and each can wait for the
 phase that touches it. Items 7 and 8 are both settled by a minute in a live game
 whenever you happen to be in one.
 

@@ -25,8 +25,9 @@ from . import movegen as gen
 #: insufficient material, or fifty moves. Teams draws pay nothing.
 DRAW_POINTS = 10
 
-#: 50 moves for each of the four seats (§10.1, an assumption).
-FIFTY_MOVE_PLIES = 200
+#: The fifty-move count runs for each seat still in the game (§10.1), so the
+#: limit is 200, 150 or 100 plies.
+FIFTY_MOVES = 50
 
 #: With two seats left, one that is this many points ahead of the other may
 #: claim the win (§7): it resigns, the other seat gets ELIM_POINTS, and one
@@ -169,6 +170,13 @@ def claimant(board):
     return seat
 
 
+def _fifty_limit(board):
+    """The fifty-move limit in plies. Teams never plays on without a seat, so
+    there it is always the one for four."""
+    seats = 4 if board.mode == MODE_TEAMS else sum(board.alive)
+    return FIFTY_MOVES * seats
+
+
 def finish(board, history):
     """The endings that are not a seat running out of moves. Returns None while
     play goes on, else a one-word reason, with the points the rule pays already
@@ -181,22 +189,31 @@ def finish(board, history):
 
     A repeat counts positions, not visits in a row, and the key holds the alive
     mask but not the points (§10.2).
+
+    The draws come before the claim: they end the game with the move, and a
+    claim is a choice somebody makes after it.
     """
-    seat = claimant(board)
-    if seat is not None:
-        # The claimant resigns, and the other live seat is paid for it.
-        board.points = list(board.points)
-        for other in range(4):
-            if board.alive[other] and other != seat:
-                board.points[other] += ELIM_POINTS
-        return "claim"
-    if board.halfmove >= FIFTY_MOVE_PLIES:
+    if board.halfmove >= _fifty_limit(board):
         award_draw(board)
         return "fifty-move"
     if history.count(board.key) >= 2:
         award_draw(board)
         return "threefold"
-    return None
+    return None if claim(board) is None else "claim"
+
+
+def claim(board):
+    """End the game by claiming the win, if a seat can. Returns that seat.
+
+    The claimant resigns, and the other live seat is paid for it.
+    """
+    seat = claimant(board)
+    if seat is not None:
+        board.points = list(board.points)
+        for other in range(4):
+            if board.alive[other] and other != seat:
+                board.points[other] += ELIM_POINTS
+    return seat
 
 
 #: What finish() returns, for a person to read.

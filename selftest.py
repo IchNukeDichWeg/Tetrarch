@@ -2369,13 +2369,75 @@ def test_game_endings():
               and list(b.points) == [paid] * 4,
               "second %r, points %r" % (once, list(b.points)))
 
-    b = start_board("classic", MODE_FFA)
-    b.halfmove = game.FIFTY_MOVE_PLIES - 1
-    early = game.finish(b, [])
-    b.halfmove += 1
-    check("the fifty-move rule fires at %d plies" % game.FIFTY_MOVE_PLIES,
-          early is None and game.finish(b, []) == "fifty-move"
-          and list(b.points) == [game.DRAW_POINTS] * 4)
+    # The limit is fifty moves for each seat still in the game.
+    rows = []
+    for mode, out, limit in ((MODE_TEAMS, (), 200),
+                             (MODE_TEAMS, (GREEN,), 200), (MODE_FFA, (), 200),
+                             (MODE_FFA, (GREEN,), 150),
+                             (MODE_FFA, (BLUE, GREEN), 100)):
+        b = start_board("classic", mode)
+        for seat in out:
+            b.alive[seat] = False
+        b.recompute_key()
+        b.halfmove = limit - 1
+        early = game.finish(b, [])
+        b.halfmove = limit
+        rows.append(("%s, %d seats" % (MODE_NAMES[mode], 4 - len(out)),
+                     early is None and game.finish(b, []) == "fifty-move"))
+    check_all("the fifty-move limit is 200, 150 or 100 plies", rows)
+
+    # What starts the count again: a pawn move, a live piece taken, a seat that
+    # leaves. Taking a piece of a seat that is out does not.
+    kings = {"h1": (RED, KING), "a7": (BLUE, KING), "g14": (YELLOW, KING),
+             "n8": (GREEN, KING), "d4": (RED, ROOK), "d9": (GREEN, KNIGHT),
+             "k3": (RED, PAWN)}
+    got = {}
+    for name, out, token in (("quiet", (), "d4d5"), ("pawn", (), "k3k4"),
+                             ("live piece", (), "d4d9"),
+                             ("dead piece", (GREEN,), "d4d9"),
+                             ("king", (), "d4d7")):
+        men = dict(kings)
+        if name == "king":
+            men["d7"] = men.pop("a7")
+        b = position(men, turn=RED, mode=MODE_FFA)
+        for seat in out:
+            b.alive[seat] = False
+        b.recompute_key()
+        b.halfmove = 30
+        b.make(fast.find_legal(b, token))
+        got[name] = b.halfmove
+    b = position(kings, turn=RED, mode=MODE_FFA)
+    b.halfmove = 30
+    undo = b.eliminate(BLUE)
+    got["seat out"] = b.halfmove
+    b.uneliminate(undo)
+    got["seat back"] = b.halfmove
+    check("the count starts again where it should",
+          got == {"quiet": 31, "pawn": 0, "live piece": 0, "dead piece": 31,
+                  "king": 0, "seat out": 0, "seat back": 30}, repr(got))
+    if HAVE_C:
+        bad = moves = dead = 0
+        for i in range(60):
+            b = _sparse_ffa(random.Random(41000 + i))
+            b.alive[i % 4] = i % 3 == 0
+            if not b.alive[b.turn]:
+                b.turn = b.next_turn()
+            b.recompute_key()
+            b.halfmove = 17
+            for m in fast.gen_legal(b):
+                taken = b.sq[mv_to(m)]
+                dead += bool(taken) and not b.alive[PC_COLOR[taken]]
+                cb = core.CBoard(b)
+                cb.make(m)
+                undo = b.make(m)
+                bad += cb.b.halfmove != b.halfmove
+                b.unmake(m, undo)
+                cb.unmake(m)
+                bad += cb.b.halfmove != 17 or b.halfmove != 17
+                moves += 1
+        check("C and Python count alike", bad == 0 and dead > 0,
+              "%d of %d moves differ, %d took a dead piece"
+              % (bad, moves, dead))
 
     # 21 points ahead with two seats left. Each row: alive, points, the seat
     # that claims or None.
