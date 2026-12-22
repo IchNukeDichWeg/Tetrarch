@@ -2343,6 +2343,13 @@ def test_ffa_elimination():
 
 
 
+def _walked(engine, moves):
+    b = start_board(engine.setup, engine.mode)
+    for token in moves.split():
+        game.play_token(b, token)
+    return b
+
+
 def test_game_endings():
     section("endings other than mate: claim, fifty-move, threefold (7, 10)")
 
@@ -2363,7 +2370,7 @@ def test_game_endings():
                     back = out[step - 4]
                     m = next(x for x in legal if mv_from(x) == mv_to(back)
                              and mv_to(x) == mv_from(back))
-                keys.append(b.key)
+                keys.append(game.position_key(b))
                 b.make(m)
         return b, keys
 
@@ -2376,6 +2383,49 @@ def test_game_endings():
               once is None and game.finish(b, keys) == "threefold"
               and list(b.points) == [paid] * 4,
               "second %r, points %r" % (once, list(b.points)))
+
+    # The points are part of an FFA position: the same board with other points
+    # is not a repeat. A seat's own offer has run out when its turn comes.
+    b, keys = shuffled(MODE_FFA, 2)
+    b.points[RED] += 1
+    other = game.finish(b, keys)
+    check("the same board with other points is not a repeat", other is None,
+          repr(other))
+    b = start_board("classic", MODE_FFA)
+    game.play_token(b, "h2h4")
+    offered, live_key = game.position_key(b) & (1 << 64) - 1, b.key
+    for token in ("b7c7", "g13g12", "m8l8"):
+        game.play_token(b, token)
+    stale = b.copy()
+    stale.ep = [None] * 4
+    stale.recompute_key()
+    check("an offer counts until its owner is to move",
+          b.ep[RED] is not None and b.key != stale.key
+          and game.position_key(b) == game.position_key(stale)
+          and offered == live_key,
+          "%r" % (b.ep,))
+    if HAVE_C:
+        import io
+        import uci
+        engine = uci.Engine()
+        with contextlib.redirect_stdout(io.StringIO()):
+            engine.cmd_position("startpos moves h2h4 b7c7 g13g12 m8l8 e2e3"
+                                .split())
+        check("the engine keeps the same keys as the game",
+              engine.history[4] == game.position_key(
+                  _walked(engine, "h2h4 b7c7 g13g12 m8l8"))
+              and len(engine.history) == 5, "%d keys" % len(engine.history))
+        b, keys = shuffled(MODE_FFA, 1)
+        b.points = [3, 0, 7, 1]
+        keys = [k | game.position_key(b) >> 64 << 64 for k in keys]
+        core.unload_net()
+        found = []
+        for past in ([], keys, [k & (1 << 64) - 1 for k in keys]):
+            core.clear_hash()
+            r = core.search(b, 3, repetitions=past)
+            found.append((r.best, r.score, r.nodes))
+        check("the search reads a key with points as the board's key",
+              found[1] == found[2] and found[0] != found[1], repr(found))
 
     # The limit is fifty moves for each seat still in the game.
     rows = []

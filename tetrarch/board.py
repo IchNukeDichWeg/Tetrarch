@@ -303,9 +303,10 @@ def move_str(m):
 #
 # Covers everything the repetition rule treats as part of the position (§10.2):
 # pieces, side to move, both castling arrays, all four en-passant entries and
-# the alive mask. Points are deliberately excluded -- they are monotonic, so
-# including them would make repetition unreachable. The halfmove clock is not
-# hashed either.
+# the alive mask. The FFA points belong to it too, but not here: the rule adds
+# them in game.position_key, and the search leaves them out, because a line that
+# repeats the board and collects a bonus each time is still going in circles.
+# The halfmove clock is not hashed either.
 
 _rng = random.Random(0x7E74A2C4)
 ZOB_PIECE = [[_rng.getrandbits(64) for _ in range(NSQ)] for _ in range(NPIECE)]

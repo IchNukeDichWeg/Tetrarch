@@ -751,13 +751,15 @@ is outside these rules, see §9.2; `pgn4.replay` leaves the count alone there.)
 
 **[C]** Exists, and pays each player still in the game (§8.2).
 
-> **ASSUMPTION:** a position repeats when the full Zobrist key matches -- piece
-> placement, side to move, all four castling-right pairs, all four en-passant entries,
-> **and the alive mask**. Points are deliberately excluded: points are monotonic and
-> including them would make repetition unreachable.
->
-> No source defines repetition for 4PC. Including the alive mask is not optional -- a
-> position with a seat eliminated is a different game, as the brief says.
+A position repeats when all of this is equal: the pieces, the player to move, the castling
+rights, the open en-passant offers, who is still in the game, and in FFA **the points**.
+The third occurrence is the draw, and the start position counts as the first. An offer has
+run out when its owner's turn comes, so the offer of the player to move is not part of it.
+
+> `game.position_key` builds this. The points matter although captures cannot be undone: a
+> move that checks two kings pays each time (§8.3), so a game can repeat the board while
+> the points rise. The search leaves the points out, because such a line still goes in
+> circles. Until after v11 the points were not part of the position in the game either.
 
 The **search** honours this from v7 on: a repeat scores 0 rather than being evaluated
 as a new position (`setoption name Repetitions`, default on, docs/AB.md). It scores
@@ -958,7 +960,7 @@ Tetrarch's own perft numbers for both setups, both modes, to depth 5, are record
 | ~~1~~ | ~~Which setup is chess.com's live default~~ | **CLOSED** -- `modern`, "default since 2022" per [cc-lobby]. Tetrarch nonetheless defaults to `classic` by decision, and supports all five | 3.4, 3.5 |
 | ~~2~~ | ~~50-move threshold in plies~~ | **CLOSED** -- 50 for each player still in the game: 200, 150 or 100 | 10.1 |
 | ~~9~~ | ~~Can a live, in-check king be captured by an intermediate mover before its own turn?~~ | **CLOSED** -- yes. It wins a Teams game and eliminates the player in FFA | 7.1 |
-| 3 | Repetition key definition | **ASSUMPTION: full Zobrist incl. alive mask, excl. points.** Vacuous in Teams, where points never move. In FFA it has teeth: two positions with the same material and alive mask but a different *holder* of the same captures share a key, so the search will call them one repetition. Same total points, different distribution -- accepted, and recorded here rather than left implicit | 10.2 |
+| ~~3~~ | ~~Repetition key definition~~ | **CLOSED** -- everything that identifies the position, with the alive mask and, in FFA, the points | 10.2 |
 | 4 | Insufficient material in 4PC | **ASSUMPTION: bare-kings only** | 10.3 |
 | 5 | Two-flank en passant: which engine is right | Tetrarch derives from first principles; expect perft divergence | 5.4 |
 | ~~6~~ | ~~Named `StartFen4` codes~~ | **CLOSED** -- read off chess.com's own exports for all five setups in both modes. `4PCo` = classic, `4PCb` = by, `4PCn` = byg, `4PCrg` = rg, and `modern` carries no tag at all. The code names the *position*, so it does not vary with the mode | 11.5 |
@@ -970,7 +972,7 @@ Tetrarch's own perft numbers for both setups, both modes, to depth 5, are record
 | 11 | Which piece the §8.3 multi-check bonus is credited to | **ASSUMPTION: the piece that moved.** The rule names one checker -- "with a queen" against "with any other piece" -- so what is counted is the kings the MOVED piece attacks, not every king in check afterwards. A discovered check by a third piece is not covered by the wording at any value, and neither is the rook of a castling move: only the king's destination is tested. Both are left uncredited rather than guessed at. A promoted queen counts as a queen, since the discount exists because a queen forks two lines without moving | 8.3 |
 | 8 | En passant onto an *occupied* skipped square | **ASSUMPTION: one move, captures both**, plain capture suppressed | 5.5 |
 
-Items 3 and 4 are the ones that could silently corrupt results, and each can wait for the
+Item 4 is the one that could silently corrupt results, and each can wait for the
 phase that touches it. Items 7 and 8 are both settled by a minute in a live game
 whenever you happen to be in one.
 

@@ -272,7 +272,7 @@ def search_multi(board, limits, lines=1, info=None, repetitions=()):
     # Each line is searched from the child, so the root itself joins the played
     # history -- otherwise a line that walks straight back into the current
     # position would not be seen as the repetition it is.
-    history = list(repetitions) + [board.key]
+    history = list(repetitions) + [game.position_key(board)]
     # Searched best-first at each new depth, which is worth a lot even without
     # root cutoffs: the transposition table is warm for the good moves.
     order = list(legal)

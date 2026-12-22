@@ -157,7 +157,7 @@ def play_page():
 # decides anything.
 
 def _render_state(board, history=()):
-    """Settle the position and describe it. `history` is the key of every
+    """Settle the position and describe it. `history` is the game.position_key of every
     earlier position, which is what ends a threefold repetition."""
     history = list(history)
     game.resolve(board)
@@ -215,7 +215,7 @@ def _render_state(board, history=()):
         "points": [int(p) for p in board.points],
         "legal": legal,
         # The client hands these back with the next move. Hex, because a
-        # 64-bit key does not fit a JavaScript number. No position older than
+        # 128-bit key does not fit a JavaScript number. No position older than
         # the last live capture, pawn move or elimination can repeat, so the
         # rest is dropped.
         "keys": ["%x" % k for k in
@@ -238,7 +238,7 @@ def _keys_from(payload):
         raise BadInput("keys must be a list of at most %d position keys"
                        % MAX_KEYS)
     try:
-        return [int(k, 16) & (2 ** 64 - 1) for k in keys]
+        return [int(k, 16) & (2 ** 128 - 1) for k in keys]
     except (TypeError, ValueError):
         raise BadInput("keys must be hexadecimal strings") from None
 
@@ -268,7 +268,7 @@ def api_play_move():
     except Exception as exc:                                    # noqa: BLE001
         return jsonify({"error": str(exc)}), 400
     token = _str(payload, "move")
-    history = _keys_from(payload) + [board.key]
+    history = _keys_from(payload) + [game.position_key(board)]
     if game.play_token(board, token) is None:
         return jsonify({"error": "illegal move %r" % token}), 400
     return jsonify(_render_state(board, history))
@@ -322,7 +322,7 @@ def api_play_engine():
     if payload.get("apply", True):
         for m in gen.gen_legal(board):
             if move_str(m) == played:
-                history = history + [board.key]
+                history = history + [game.position_key(board)]
                 board.make(m)
                 break
     state = _render_state(board, history)

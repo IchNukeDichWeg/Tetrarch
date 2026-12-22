@@ -17,7 +17,8 @@ Section references (§n) are to docs/RULES.md.
 """
 
 from .board import (
-    ELIM_POINTS, KING, MODE_TEAMS, PC_COLOR, PC_TYPE, SEAT_NAMES, move_str,
+    ELIM_POINTS, KING, MODE_TEAMS, PC_COLOR, PC_TYPE, SEAT_NAMES, ZOB_EP,
+    move_str,
 )
 from . import movegen as gen
 
@@ -171,6 +172,27 @@ def claimant(board):
     return seat
 
 
+def position_key(board):
+    """What has to be equal for a position to repeat (§10.2), as one number.
+
+    The low 64 bits identify the board as board.key does, less an en-passant
+    offer of the seat to move: its turn is here, so nobody can take it any more.
+    In FFA the points sit above them. Points can rise while the board repeats,
+    because a move that checks two kings pays each time.
+
+    A list of these is also what the search takes as repetitions. It reads the
+    low 64 bits only.
+    """
+    key = board.key
+    offer = board.ep[board.turn]
+    if offer is not None:
+        key ^= ZOB_EP[board.turn][offer[0]]
+    if board.mode != MODE_TEAMS:
+        for seat in range(4):
+            key |= (board.points[seat] & 0xFFFF) << (64 + 16 * seat)
+    return key
+
+
 def _fifty_limit(board):
     """The fifty-move limit in plies. Teams never plays on without a seat, so
     there it is always the one for four."""
@@ -183,13 +205,13 @@ def finish(board, history):
     play goes on, else a one-word reason, with the points the rule pays already
     on the board.
 
-    `history` is the key of every earlier position of the game, oldest first
-    and without the current one -- the list the search takes as repetitions.
+    `history` is the position_key of every earlier position of the game, oldest
+    first and without the current one -- the list the search takes as
+    repetitions.
     Call it after resolve() says the game is still on: checkmate outranks the
     fifty-move count.
 
-    A repeat counts positions, not visits in a row, and the key holds the alive
-    mask but not the points (§10.2).
+    A repeat counts positions, not visits in a row.
 
     The draws come before the claim: they end the game with the move, and a
     claim is a choice somebody makes after it.
@@ -197,7 +219,7 @@ def finish(board, history):
     if board.halfmove >= _fifty_limit(board):
         award_draw(board)
         return "fifty-move"
-    if history.count(board.key) >= 2:
+    if history.count(position_key(board)) >= 2:
         award_draw(board)
         return "threefold"
     return None if claim(board) is None else "claim"

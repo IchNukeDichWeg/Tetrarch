@@ -374,9 +374,10 @@ int tt_in_check(const TtBoard *b, int color)
  * moves and 8.2 pays elimination to a path-dependent seat.
  *
  * This is deliberately NOT folded into b->key. That key is also the repetition
- * key, and points are monotonic: including them there would mean no FFA
- * position could ever repeat, silently disabling a shipped feature. The two
- * consumers want different things, so only the table's key carries this.
+ * key of the search, which leaves the points out: they only grow, and a line
+ * that shuffles is worth stopping at whatever it scored on the way. The game's
+ * own test counts them (game.position_key, 10.2). The two consumers want
+ * different things, so only the table's key carries this.
  *
  * Absolute points per seat, not the differences the eval actually sees. Two
  * standings differing by a constant then get separate entries even though the
@@ -3505,7 +3506,11 @@ static int is_repetition(const TtBoard *b, int ply)
      * detecting anything. That fallback is what makes this correct for FFA
      * with a seat out, where the cycle is three; a stride of one can only
      * scan positions with a different seat to move, whose keys cannot match,
-     * so it costs work and never invents a repetition. */
+     * so it costs work and never invents a repetition.
+ *
+ * The keys of the path hold an en-passant offer that ran out as its owner came
+ * to move, which game.position_key takes off. ponytail: inside one search the
+ * first return to such a position goes unseen; the played history is right. */
     if (!(b->alive[0] && b->alive[1] && b->alive[2] && b->alive[3])) step = 1;
     for (i = top - step; i >= lo; i -= step)
         if (rep_keys[i] == b->key) return 1;
@@ -4888,8 +4893,7 @@ static int32_t ffa_final(int half_wins, int ply)
  *
  * The points standing goes in here too, and only here: the evaluation reads
  * it, so it is part of what identifies the position, but b->key doubles as the
- * repetition key where a monotonic term would stop any position ever repeating
- * (see points_hash).
+ * repetition key of the search, which leaves the points out (see points_hash).
  *
  * zob_turn[root] alone did NOT keep roots apart. b->key already carries
  * zob_turn[b->turn], so the two cancel whenever the root is to move -- every

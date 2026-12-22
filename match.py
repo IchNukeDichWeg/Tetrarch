@@ -648,7 +648,7 @@ def play_game_ffa(job):
             chosen = match[0]
         moves.append(move_str(chosen))
         played.append(chosen)
-        keys.append(board.key)
+        keys.append(game.position_key(board))
         board.make(chosen)
     else:
         reason = "adjudicated at %d plies" % MAX_PLIES
@@ -784,7 +784,7 @@ def play_game(job):
             chosen = match[0]
         moves.append(move_str(chosen))
         played.append(chosen)
-        keys.append(board.key)
+        keys.append(game.position_key(board))
         board.make(chosen)
     else:
         result, reason = 0.5, "adjudicated at %d plies" % MAX_PLIES

@@ -681,7 +681,7 @@ class Engine:
 
         self.no_position = False
         for token in fresh:
-            self.history.append(self.board.key)
+            self.history.append(game.position_key(self.board))
             if not self.play(token):
                 self.history.pop()
                 print("info string illegal move %s" % token)

@@ -156,7 +156,7 @@ def play_one(job):
         # trainer labels each position from the seat that was to move.
         scores.append(r.score if ffa or (board.turn & 1) == 0 else -r.score)
         moves.append(move_str(r.best))
-        history.append(board.key)
+        history.append(game_rules.position_key(board))
         board.make(r.best)
 
         # No resign adjudication in FFA. The rule counts consecutive plies over

@@ -906,7 +906,7 @@ def set_repetitions(keys):
     it has to be set per search, not per process.
     """
     lib = load()
-    keys = list(keys)
+    keys = [k & 0xFFFFFFFFFFFFFFFF for k in keys]
     buf = (ctypes.c_uint64 * max(len(keys), 1))(*keys)
     lib.tt_set_rep_history(buf, len(keys))
 
@@ -947,7 +947,8 @@ class Root:
         self.lib = load()
         self.cb = to_c(b)
         self._ref = ctypes.byref(self.cb)
-        keys = list(repetitions)
+        # game.position_key holds the FFA points above bit 63.
+        keys = [k & 0xFFFFFFFFFFFFFFFF for k in repetitions]
         self.n_reps = len(keys)
         self.reps = (ctypes.c_uint64 * max(self.n_reps, 1))(*keys)
 
