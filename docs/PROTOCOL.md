@@ -114,15 +114,12 @@ score (§2). `mate n` counts the mating team's own moves.
 The `pv` is the whole variation, walked out of the transposition table by
 `core.pv`. With `MultiPV > 1` each line carries a `multipv` rank, best first,
 and every line has an exact score rather than a bound -- the root gives up its
-cutoffs to make that true, which costs several times the nodes. Mate scores are
+cutoffs to make that true, which costs several times the nodes. FFA has real
+lines too since 22.12.2026; v11 and older answer with one. Mate scores are
 counted in TEAM moves, not plies, since a team moves once per two seats.
 
 ## Not implemented yet
 
-* **MultiPV in FFA** -- the paranoid search prices ONE line whatever MultiPV
-  asks for (ranking every root move for one fixed root needs a C entry that
-  takes the root explicitly); the single line is streamed under the multi
-  contract. FFA itself searches since v8.
 * **`ponder`** -- `go ponder` is read as an ordinary `go`, and `stop` is
   depth-granular rather than immediate (divergence 5).
 * **The 50-move rule inside the search** -- `match.py` adjudicates the 50-move
