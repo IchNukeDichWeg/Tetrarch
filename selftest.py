@@ -2200,6 +2200,15 @@ LMP_FALSE_MATES = (
 )
 
 
+#: The same in FFA: with net-ffa2 the root won by force at depths 3 and 4 of a
+#: position it does not win. The sign for a seat that is not the root has no
+#: such position; none was found.
+FFA_LMP_FALSE_MATE = (
+    "B-1,0,1,0-0,0,0,0-0,0,0,0-26,73,6,56-0-3,dyR,1,dyK,3,dyN,dyR,3/3,gB,10/14/"
+    "8,gN,5/9,gP,4/bK,5,bN,7/14/2,bP,6,gP,1,gN,2/1,dyQ,5,bR,6/14/14/14/"
+    "3,drP,4,gK,5/4,drK,9")
+
+
 def test_search_toggles():
     section("search toggles (each at the default its A/B gave it)")
     if not HAVE_C:
@@ -2252,6 +2261,15 @@ def test_search_toggles():
             score = core.search(b, depth).score
             if abs(score) >= 29900:
                 false.append((depth, score))
+        core.load_net(nnue.Net.load(os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "nets",
+            "net-ffa2.nnue")))
+        b = Board.from_fen4(FFA_LMP_FALSE_MATE, MODE_FFA)
+        for depth in (3, 4):
+            core.clear_hash()
+            score = core.search(b, depth).score
+            if abs(score) >= 29900:
+                false.append(("ffa", depth, score))
         check("LMP does not return a mate that a pruned move avoids",
               not false, str(false))
     finally:
@@ -2717,13 +2735,17 @@ def test_net_bundle():
           and core.net_loaded(), str(engine.net))
     # And a bundle without a line for the current pair used to leave the
     # previous net playing.
+    engine = uci_mod.Engine()
+    engine.cmd_setoption(["name", "Mode", "value", "ffa"])
+    before = core.net_loaded()
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, "teams.txt"), "w") as fh:
             fh.write("classic %s\n" % os.path.join(nets_dir, "net-v5.nnue"))
         engine.cmd_setoption(["name", "Net", "value",
                               os.path.join(d, "teams.txt")])
     check("a bundle that does not name the setup unloads the old net",
-          engine.net is None and not core.net_loaded(), str(engine.net))
+          before and engine.net is None and not core.net_loaded(),
+          str(engine.net))
     core.unload_net()
 
 
