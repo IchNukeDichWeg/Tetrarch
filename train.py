@@ -380,8 +380,10 @@ def load_cache(path, data_path=None, limit=None, augment=False):
             elif data_path:
                 now = json.loads(cache_source(read_games(data_path, limit),
                                               augment))
-                changed = [k for k in ("data", "games") if now[k] != had[k]]
-            elif limit and limit < had["games"]:
+                # v11 wrote None for "all games".
+                changed = [k for k in ("data", "games")
+                           if now[k] != had[k] and had[k] is not None]
+            elif limit and (had["games"] is None or limit < had["games"]):
                 changed = ["games"]
             # Without --data the flag can only be missed, not contradicted.
             if augment != had["augment"] and (augment or data_path):

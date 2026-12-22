@@ -3842,6 +3842,15 @@ def test_ffa_data():
     cache, whole = capped, cache
     check("a cache of the first N games is checked against those N",
           (loads(scratch, 1), loads(scratch)) == (True, False))
+    with np.load(capped) as data:
+        arrays = dict(data)
+    source = json.loads(train_mod.cache_source(train_mod.read_games(scratch),
+                                               False))
+    arrays["source"] = json.dumps(dict(source, games=None))
+    np.savez(capped, **arrays)
+    check("a cache of v11, which says None for all games, still loads",
+          (loads(scratch), loads(scratch, 1), loads(None, 1))
+          == (True, False, False))
     cache = whole
     os.remove(capped)
 
