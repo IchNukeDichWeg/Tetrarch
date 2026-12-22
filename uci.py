@@ -226,6 +226,7 @@ AUTHOR = "IchNukeDichWeg"
 #: clamped: LMPBase and RFPMargin used to overflow in the C core instead.
 SPINS = {
     "hash": (1, 4096),
+    "threads": (1, 256),
     "lmrmindepth": (1, 16),
     "lmrminmove": (1, 32),
     "lmpmaxdepth": (0, 8),
@@ -359,6 +360,9 @@ class Engine:
         print("option name Mode type combo default teams var teams var ffa")
         print("option name Hash type spin default %d min 1 max 4096"
               % core.DEFAULT_TT_MB)
+        # Pending its A/B. The threads share the hash table; `go nodes` counts
+        # the first one's nodes, and MultiPV above 1 uses one thread.
+        print("option name Threads type spin default 1 min 1 max 256")
         # Two evals in one binary, so the NNUE-vs-hand A/B is a single
         # setoption apart. "none" selects the hand eval.
         # The default is the bundle, because that is what plays. A host that
@@ -480,6 +484,12 @@ class Engine:
             # a declared max that is never enforced is not a max.
             self.hash_mb = _spin(name, value)
             core.set_hash(self.hash_mb)
+        elif name == "threads":
+            try:
+                core.set_threads(_spin(name, value))
+            except (OSError, core.CoreUnavailable) as exc:
+                core.set_threads(1)
+                print("info string could not start the threads: %s" % exc)
         elif name == "killers":
             core.set_killers(_flag(value))
         elif name == "history":
@@ -783,7 +793,7 @@ class Engine:
                 or ([r.best] if r.best else [])
             emit("info depth %d%s score %s nodes %d nps %d time %d pv %s"
                  % (r.depth, "" if rank is None else " multipv %d" % rank,
-                    score_string(r.score), r.nodes, r.nps,
+                    score_string(r.score), r.nodes + r.helped, r.nps,
                     int(r.elapsed * 1000),
                     " ".join(move_str(m) for m in moves)))
 

@@ -112,6 +112,9 @@ class Result:
         self.score = 0
         self.depth = 0
         self.nodes = 0
+        #: Nodes of the other threads, for the info line only. `nodes` is the
+        #: first thread's and every limit counts that.
+        self.helped = 0
         self.elapsed = 0.0
         #: Filled by search_multi only. The normal path leaves it empty and
         #: the caller walks the table itself, because there the root's own
@@ -120,7 +123,8 @@ class Result:
 
     @property
     def nps(self):
-        return int(self.nodes / self.elapsed) if self.elapsed > 0 else 0
+        return (int((self.nodes + self.helped) / self.elapsed)
+                if self.elapsed > 0 else 0)
 
 
 def search(board, limits, info=None, repetitions=()):
@@ -162,6 +166,19 @@ def search(board, limits, info=None, repetitions=()):
     # caller error, not a synonym for unlimited; the CLI rejects it.
     max_depth = limits.depth if limits.depth is not None \
         else limits.max_depth
+    deadline = None if budget is None or limits.nodes \
+        else started + budget / 1000.0
+    with core.Helpers(root, limits.max_depth, deadline) as helpers:
+        _deepen(board, root, limits, max_depth, budget, started, out, info,
+                helpers)
+    if not out.best:                    # no depth completed
+        out.best = gen.gen_legal(board)[0]
+    return out
+
+
+def _deepen(board, root, limits, max_depth, budget, started, out, info,
+            helpers):
+    """The depths of search(), one after the other, into `out`."""
     for depth in range(1, max_depth + 1):
         remaining_nodes = 0
         if limits.nodes:
@@ -181,13 +198,15 @@ def search(board, limits, info=None, repetitions=()):
             left_ms = budget - out.elapsed * 1000.0
             if left_ms <= 0:
                 break
-            remaining_nodes = max(1, int(out.nodes / out.elapsed
-                                         * (left_ms / 1000.0)))
+            if helpers.deadline is None:
+                remaining_nodes = max(1, int(out.nodes / out.elapsed
+                                             * (left_ms / 1000.0)))
 
         hint = out.best if _partial_depth(board) and out.depth else 0
         r = root.search(depth, remaining_nodes, hint)
         out.nodes += r.nodes
         out.elapsed = time.perf_counter() - started
+        out.helped = helpers.nodes()
 
         if r.aborted:
             # The node budget ran out mid-depth; that depth's score is
@@ -216,10 +235,6 @@ def search(board, limits, info=None, repetitions=()):
                 break
         if limits.nodes and out.nodes >= limits.nodes:
             break
-
-    if not out.best:                    # no depth completed
-        out.best = gen.gen_legal(board)[0]
-    return out
 
 
 def search_multi(board, limits, lines=1, info=None, repetitions=()):

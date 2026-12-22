@@ -3185,18 +3185,45 @@ static inline int32_t tt_eval_bounded(const TtBoard *b, int32_t alpha,
 #define INF_SCORE 32000
 
 typedef struct {
-    uint64_t key;
     int32_t score;
     uint32_t best;
     int16_t depth;
     uint8_t flag;
-    uint8_t pad;
 } TtEntry;
+
+/* An entry as it lies in the table: three words, and the key xored with the
+ * other two. With Threads > 1 several searches read and write the table with no
+ * lock, so an entry can hold words of two stores. Then the key does not come
+ * out right and the read is a miss. */
+typedef struct { uint64_t check, move_score, depth_flag; } TtSlot;
+
+static inline int slot_read(const TtSlot *s, uint64_t key, TtEntry *e)
+{
+    uint64_t a = __atomic_load_n(&s->move_score, __ATOMIC_RELAXED);
+    uint64_t d = __atomic_load_n(&s->depth_flag, __ATOMIC_RELAXED);
+    if ((__atomic_load_n(&s->check, __ATOMIC_RELAXED) ^ a ^ d) != key) return 0;
+    e->score = (int32_t)(uint32_t)a;
+    e->best = (uint32_t)(a >> 32);
+    e->depth = (int16_t)(uint16_t)d;
+    e->flag = (uint8_t)(d >> 16);
+    return 1;
+}
+
+static inline void slot_write(TtSlot *s, uint64_t key, int32_t score,
+                              uint32_t best, int depth, int flag)
+{
+    uint64_t a = (uint64_t)best << 32 | (uint32_t)score;
+    uint64_t d = (uint64_t)flag << 16 | (uint16_t)depth;
+    __atomic_store_n(&s->check, key ^ a ^ d, __ATOMIC_RELAXED);
+    __atomic_store_n(&s->move_score, a, __ATOMIC_RELAXED);
+    __atomic_store_n(&s->depth_flag, d, __ATOMIC_RELAXED);
+}
 
 /* Defined with the search below; the table reset clears it too. */
 static void history_clear(void);
 
-static TtEntry *tt_table;
+static TtSlot *tt_table;
+static int tt_borrowed;              /* the table is another copy's, see tt_share */
 static uint64_t tt_mask;
 static uint64_t tt_entries;
 
@@ -3205,10 +3232,11 @@ int tt_alloc(int mb)
 {
     uint64_t want, n = 1;
     if (mb < 1) mb = 1;
-    want = ((uint64_t)mb * 1024u * 1024u) / sizeof(TtEntry);
+    want = ((uint64_t)mb * 1024u * 1024u) / sizeof(TtSlot);
     while (n * 2 <= want) n *= 2;
-    if (tt_table) free(tt_table);
-    tt_table = (TtEntry *)calloc((size_t)n, sizeof(TtEntry));
+    if (tt_table && !tt_borrowed) free(tt_table);
+    tt_borrowed = 0;
+    tt_table = (TtSlot *)calloc((size_t)n, sizeof(TtSlot));
     if (!tt_table) { tt_entries = tt_mask = 0; return 0; }
     tt_entries = n;
     tt_mask = n - 1;
@@ -3217,7 +3245,7 @@ int tt_alloc(int mb)
 
 void tt_clear(void)
 {
-    if (tt_table) memset(tt_table, 0, (size_t)tt_entries * sizeof(TtEntry));
+    if (tt_table) memset(tt_table, 0, (size_t)tt_entries * sizeof(TtSlot));
     /* History is learned from the same tree the table describes; keeping it
      * across a reset would order by moves that meant something elsewhere, and
      * would make pinned node counts depend on whatever ran before. */
@@ -3225,6 +3253,23 @@ void tt_clear(void)
 }
 
 uint64_t tt_size(void) { return tt_entries; }
+
+/* Threads. Everything the search writes is a static of this library, so each
+ * extra thread runs its own COPY of the library (tetrarch/core.py) and only the
+ * table is shared: tt_where in the first copy, tt_share in the others. One
+ * thread pays nothing for it, where thread-local statics would cost a call at
+ * every access in a shared library. */
+void *tt_where(void) { return tt_table; }
+
+void tt_share(void *table, uint64_t entries)
+{
+    if (tt_table && !tt_borrowed) free(tt_table);
+    tt_borrowed = 1;
+    tt_table = (TtSlot *)table;
+    tt_entries = entries;
+    tt_mask = entries ? entries - 1 : 0;
+    history_clear();
+}
 
 /* --- search ------------------------------------------------------------- */
 
@@ -3468,6 +3513,17 @@ static uint32_t search_buf[MAX_DEPTH][MAX_MOVES];
 static int32_t order_buf[MAX_DEPTH][MAX_MOVES];
 static uint64_t search_nodes;
 static uint64_t search_limit;
+
+/* Written by another thread through tt_stop, hence the atomic read. */
+static inline int over_limit(void)
+{
+    return ++search_nodes >= __atomic_load_n(&search_limit, __ATOMIC_RELAXED);
+}
+
+/* End the search that runs in this copy (see tt_share). One that has not begun yet sets its own
+ * limit when it does, so the caller repeats this until the search is back. */
+void tt_stop(void) { __atomic_store_n(&search_limit, 0, __ATOMIC_RELAXED); }
+
 static int search_aborted;
 
 /* Repetition (§10.2). Positions already played arrive from Python before the
@@ -3929,7 +3985,7 @@ static int32_t qsearch(TtBoard *b, int32_t alpha, int32_t beta, int ply)
     Special *sp;
     int32_t stand;
 
-    if (++search_nodes >= search_limit) { search_aborted = 1; return 0; }
+    if (over_limit()) { search_aborted = 1; return 0; }
     if (ply >= MAX_DEPTH - 2) return tt_eval(b);
 
     if (use_qs_evasions) in_chk = tt_in_check(b, me);
@@ -4075,10 +4131,11 @@ int tt_pv(TtBoard *b, uint32_t first, uint32_t *out, int max)
     while (n < max) {
         /* paranoid stores under its own key, so b->key finds nothing in FFA. */
         uint64_t probe = b->mode == MODE_FFA ? paranoid_key(b, root) : b->key;
-        TtEntry *slot = &tt_table[probe & tt_mask];
-        uint32_t mv = slot->best;
+        TtEntry e;
+        uint32_t mv;
         int repeat = 0;
-        if (slot->key != probe || !mv) break;
+        if (!slot_read(&tt_table[probe & tt_mask], probe, &e) || !e.best) break;
+        mv = e.best;
         for (i = 0; i < n; i++) if (seen[i] == b->key) { repeat = 1; break; }
         if (repeat) break;                 /* a cycle, not a variation */
         k = tt_gen_legal(b, legal);
@@ -4167,7 +4224,8 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     uint32_t *moves, ttmove = 0, best_move = 0;
     int32_t *scores, best = -INF_SCORE, orig_alpha = alpha;
     TtUndo u;
-    TtEntry *slot = 0;
+    TtSlot *slot = 0;
+    TtEntry e;
     int n, i, legal = 0, quiets = 0, me = b->turn, in_chk;
     int louds = 0, louds_seen = 0, lmp_on = 0, sorted, scored = 0, ns = 0, caps_;
     Special *sp;
@@ -4178,7 +4236,7 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     uint32_t tried[TRIED_MAX];           /* quiets searched here, for malus */
     int ntried = 0;
 
-    if (++search_nodes >= search_limit) { search_aborted = 1; return 0; }
+    if (over_limit()) { search_aborted = 1; return 0; }
 
     /* Ahead of the transposition probe: a repetition is a property of the path
      * taken, not of the position, so a stored score from a different path must
@@ -4189,18 +4247,18 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
 
     if (tt_table) {
         slot = &tt_table[b->key & tt_mask];
-        if (slot->key == b->key) {
-            ttmove = slot->best;
-            if (slot->depth >= depth && ply > 0) {
+        if (slot_read(slot, b->key, &e)) {
+            ttmove = e.best;
+            if (e.depth >= depth && ply > 0) {
                 /* A mate score is stored relative to the mating node, not the
                  * root, or the same entry reports a different distance at every
                  * depth it is probed from. */
-                int32_t s = slot->score;
+                int32_t s = e.score;
                 if (s > MATE_SCORE - MAX_DEPTH) s -= ply;
                 else if (s < -(MATE_SCORE - MAX_DEPTH)) s += ply;
-                if (slot->flag == TT_EXACT) return s;
-                if (slot->flag == TT_LOWER && s >= beta) return s;
-                if (slot->flag == TT_UPPER && s <= alpha) return s;
+                if (e.flag == TT_EXACT) return s;
+                if (e.flag == TT_LOWER && s >= beta) return s;
+                if (e.flag == TT_UPPER && s <= alpha) return s;
             }
         }
     }
@@ -4378,14 +4436,22 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         int32_t s = best;
         if (s > MATE_SCORE - MAX_DEPTH) s += ply;
         else if (s < -(MATE_SCORE - MAX_DEPTH)) s -= ply;
-        slot->key = b->key;
-        slot->score = s;
-        slot->best = best_move;
-        slot->depth = (int16_t)depth;
-        slot->flag = (uint8_t)(best <= orig_alpha ? TT_UPPER
-                               : (best >= beta ? TT_LOWER : TT_EXACT));
+        slot_write(slot, b->key, s, best_move, depth,
+                   best <= orig_alpha ? TT_UPPER
+                   : best >= beta ? TT_LOWER : TT_EXACT);
     }
     return best;
+}
+
+/* The eight search parameters that are set in pairs: read, or set from `v`. For
+ * the copies of tt_share; every other switch has a getter. */
+void tt_param_pairs(int *v, int set)
+{
+    int *own[8] = {&lmr_min_depth, &lmr_min_move, &lmp_max_depth, &lmp_base,
+                   &null_min_depth, &null_r, &rfp_max_depth, &rfp_margin};
+    int i;
+    for (i = 0; i < 8; i++)
+        if (set) *own[i] = v[i]; else v[i] = *own[i];
 }
 
 /* --- component timing ------------------------------------------------------
@@ -5105,7 +5171,8 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
 {
     uint32_t *moves, ttmove = 0, best_move = 0;
     int32_t orig_alpha = alpha, orig_beta = beta;
-    TtEntry *slot = 0;
+    TtSlot *slot = 0;
+    TtEntry e;
     uint64_t probe = 0;   /* read only when slot is set, which sets it; gcc 15 cannot see that */
     TtUndo u;
     Pin pins[8];
@@ -5118,7 +5185,7 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     int maximising = (me == root);
     int32_t best;
 
-    if (++search_nodes >= search_limit) { search_aborted = 1; return 0; }
+    if (over_limit()) { search_aborted = 1; return 0; }
 
     /* A king was just taken (7.1). First of all, because the claim and the
      * table below know the position and not the move that led to it. When it
@@ -5197,15 +5264,15 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     if (tt_table && use_ffa_tt && depth >= 0 && !passed) {
         probe = paranoid_key(b, root);
         slot = &tt_table[probe & tt_mask];
-        if (slot->key == probe) {
-            ttmove = slot->best;
-            if (slot->depth >= depth) {
-                int32_t s = slot->score;
+        if (slot_read(slot, probe, &e)) {
+            ttmove = e.best;
+            if (e.depth >= depth) {
+                int32_t s = e.score;
                 if (s > MATE_SCORE - MAX_DEPTH) s -= ply;
                 else if (s < -(MATE_SCORE - MAX_DEPTH)) s += ply;
-                if (slot->flag == TT_EXACT) return s;
-                if (slot->flag == TT_LOWER && s >= beta) return s;
-                if (slot->flag == TT_UPPER && s <= alpha) return s;
+                if (e.flag == TT_EXACT) return s;
+                if (e.flag == TT_LOWER && s >= beta) return s;
+                if (e.flag == TT_UPPER && s <= alpha) return s;
             }
         }
     }
@@ -5354,15 +5421,12 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         int32_t s = best;
         if (s > MATE_SCORE - MAX_DEPTH) s += ply;
         else if (s < -(MATE_SCORE - MAX_DEPTH)) s -= ply;
-        slot->key = probe;
-        slot->score = s;
-        slot->best = best_move;
-        slot->depth = (int16_t)depth;
         /* Against the window this node was ENTERED with. Unlike negamax, both
          * ends move here: a max node raises alpha and a min node lowers beta,
          * so comparing against the live values would mislabel every cutoff. */
-        slot->flag = (uint8_t)(best <= orig_alpha ? TT_UPPER
-                               : (best >= orig_beta ? TT_LOWER : TT_EXACT));
+        slot_write(slot, probe, s, best_move, depth,
+                   best <= orig_alpha ? TT_UPPER
+                   : best >= orig_beta ? TT_LOWER : TT_EXACT);
     }
     return best;
 }
@@ -5396,8 +5460,8 @@ static void tt_search_ffa(TtBoard *b, int depth, TtResult *out)
     n = tt_gen_pseudo(b, moves);
     if (tt_table && use_ffa_tt) {
         uint64_t probe = paranoid_key(b, me);
-        TtEntry *slot = &tt_table[probe & tt_mask];
-        if (slot->key == probe) ttmove = slot->best;
+        TtEntry e;
+        if (slot_read(&tt_table[probe & tt_mask], probe, &e)) ttmove = e.best;
     }
     if (root_hint) ttmove = root_hint;
     score_moves(b, moves, scores, n, ttmove, 0, 0);
@@ -5442,6 +5506,7 @@ void tt_search(TtBoard *b, int depth, uint64_t node_limit, TtResult *out)
 {
     uint32_t *moves, best_move = 0;
     int32_t *scores, best = -INF_SCORE, alpha = -INF_SCORE;
+    TtEntry e;
     TtUndo u;
     Pin pins[8];
     uint64_t evade[4];
@@ -5452,7 +5517,8 @@ void tt_search(TtBoard *b, int depth, uint64_t node_limit, TtResult *out)
     search_makes = 0;
     search_evals = 0;
     search_gens = 0;
-    search_limit = node_limit ? node_limit : (uint64_t)-1;
+    __atomic_store_n(&search_limit, node_limit ? node_limit : (uint64_t)-1,
+                     __ATOMIC_RELAXED);
     search_aborted = 0;
     if (!lmr_built) lmr_build();
     /* Killers are per-search, not per-game: a stale table from another
@@ -5471,8 +5537,8 @@ void tt_search(TtBoard *b, int depth, uint64_t node_limit, TtResult *out)
     n = tt_gen_pseudo(b, moves);
     score_moves(b, moves, scores, n,
                 root_hint ? root_hint
-                : (tt_table && tt_table[b->key & tt_mask].key == b->key)
-                ? tt_table[b->key & tt_mask].best : 0, 0, 0);
+                : tt_table && slot_read(&tt_table[b->key & tt_mask], b->key, &e)
+                ? e.best : 0, 0, 0);
     king0 = b->kings[me];
     in_chk = king0 >= 0 && tt_is_attacked(b, king0, me);
     npins = compute_pins(b, me, king0, pins);

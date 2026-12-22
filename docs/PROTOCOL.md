@@ -18,7 +18,7 @@ Section references (§n) are to `RULES.md`.
 | 2 | `wtime`/`btime`, `winc`/`binc` | `rtime`/`btime`/`ytime`/`gtime`, `rinc`/`binc`/`yinc`/`ginc` | Four clocks. Note `btime` means **Blue**, not black |
 | 3 | moves are 4-5 chars over 64 squares | 4-6 chars over 196 (`a1`-`n14`), e.g. `h2h3`, `b7c8q` | 14×14 file and rank names |
 | 4 | `score mate N` counts moves | counts the mating **team's** moves | The rotation gives each team two plies in four; a ply count would read double |
-| 5 | `stop` interrupts the search | honoured at the next completed depth | The search is single-threaded and the C core has no interrupt hook, so `stop` is polled between iterative-deepening depths. `isready` during a search is answered at once |
+| 5 | `stop` interrupts the search | honoured at the next completed depth | `stop` is polled between the iterative-deepening depths of the first thread. `isready` during a search is answered at once |
 | 6 | -- | `option name Setup` combo: `classic`, `modern`, `by`, `byg`, `rg` | Athena's shape, extended to all five (§3) |
 | 7 | -- | `option name Mode` combo: `teams`, `ffa` | Two different games (§2) |
 | 8 | -- | `bench`, `perft <depth>`, `print` / `d` | Debug commands; `bench` prints the commit signature |
@@ -77,6 +77,7 @@ fixed-nodes and fixed-time inside one campaign invalidates it.
 setoption name Setup value classic|modern|by|byg|rg
 setoption name Mode  value teams|ffa
 setoption name Hash  value <mb>
+setoption name Threads value <n>      # 1 by default; the threads share the hash
 ```
 
 Changing `Setup` or `Mode` resets the board, and reloads the net

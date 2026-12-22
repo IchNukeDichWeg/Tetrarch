@@ -6575,6 +6575,163 @@ def test_stale_library():
           "%d names, not declared: %s" % (len(names), used - set(names)))
 
 
+def test_threads():
+    section("more than one thread")
+    if not HAVE_C:
+        return
+    import ctypes
+    import uci as uci_mod
+    from tetrarch import nnue
+    lib = core.load()
+    check("one thread by default", core.threads() == 1)
+    try:
+        core.set_threads(3)
+        first, second = core._copies
+        # Everything turned from its default has to arrive in a copy, and a
+        # switch set in a copy must not be the first library's.
+        was = {n: getattr(lib, "tt_get_" + n)() for n in core._switches()}
+        pairs = (ctypes.c_int * 8)()
+        lib.tt_param_pairs(pairs, 0)
+        stood = list(pairs)
+        for n, v in was.items():
+            getattr(lib, "tt_set_" + n)(1 - v)
+        lib.tt_param_pairs((ctypes.c_int * 8)(*[v + 1 for v in stood]), 1)
+        try:
+            apart = all(getattr(first.lib, "tt_get_" + n)() == v
+                        for n, v in was.items())
+            first.sync()
+            first.lib.tt_param_pairs(pairs, 0)
+            came = [n for n, v in was.items()
+                    if getattr(first.lib, "tt_get_" + n)() != 1 - v]
+        finally:
+            for n, v in was.items():
+                getattr(lib, "tt_set_" + n)(v)
+            lib.tt_param_pairs((ctypes.c_int * 8)(*stood), 1)
+        check("a copy has switches of its own, and takes over all of them",
+              apart and not came and len(was) >= 20
+              and list(pairs) == [v + 1 for v in stood],
+              "%d switches, not taken: %r" % (len(was), came))
+
+        # A copy searching alone is the same search: net, table and switches.
+        differ = []
+        for mode, name in ((MODE_TEAMS, "net-v5.nnue"),
+                           (MODE_FFA, "net-ffa3.nnue"), (MODE_TEAMS, None)):
+            if name:
+                core.load_net(nnue.Net.load(os.path.join(
+                    os.path.dirname(uci_mod.DEFAULT_NET), name)))
+            else:
+                core.unload_net()
+            root, seen = core.Root(start_board("modern", mode)), []
+            for one in (lib, second.lib, lib):
+                core.clear_hash()
+                second.sync()
+                one.tt_set_rep_history(root.reps, 0)
+                one.tt_set_root_hint(0)
+                out = core.TtResult()
+                for depth in range(1, 6):
+                    one.tt_search(ctypes.byref(root.cb), depth, 0,
+                                  ctypes.byref(out))
+                    seen.append((out.nodes, out.score, out.best))
+            if not seen[:5] == seen[5:10] == seen[10:]:
+                differ.append(name)
+        check("a copy alone searches the first library's tree", not differ,
+              repr(differ))
+
+        # The first thread's score is a real one, the others did work, and
+        # they are gone when the move comes back.
+        b = start_board("classic")
+        core.clear_hash()
+        alive = threading.active_count()
+        r = search.search(b, search.Limits(movetime=300))
+        check("three threads play a legal move and all of them search",
+              r.best in fast.gen_legal(b) and r.helped > 0
+              and threading.active_count() == alive,
+              "%d nodes, %d by the others" % (r.nodes, r.helped))
+
+        # With nothing that prunes, and nobody deeper than the first thread, the
+        # score is the one-thread score. Mates may end a depth sooner.
+        saved = [(setter, getter()) for _n, setter, getter in INEXACT_TOGGLES]
+        differ, compared, orders = [], 0, 0
+        try:
+            for setter, _was in saved:
+                setter(False)
+            for index in range(60):
+                b = _sparse_teams(random.Random(97000 + index))
+                if game.next_out(b) or not fast.has_legal(b):
+                    continue
+                got = []
+                for count in (1, 3):
+                    core.set_threads(count)
+                    core.clear_hash()
+                    got.append(search.search(b, search.Limits(depth=4,
+                                                              max_depth=4)))
+                one, many = got
+                compared += 1
+                orders += one.nodes != many.nodes
+                if one.score != many.score and abs(one.score) < 90000:
+                    differ.append((one.score, many.score, b.to_fen4()))
+        finally:
+            for setter, was_on in saved:
+                setter(was_on)
+        check("three threads find the score that one finds",
+              not differ and compared > 20 and orders > 0,
+              "%d boards, %d with other node counts, %r"
+              % (compared, orders, differ[:1]))
+
+        # The clock: the move uses its time, and no more than it.
+        core.set_threads(3)
+        spent, b = [], start_board("classic", MODE_FFA)
+        for ms in (60, 120, 240):
+            core.clear_hash()
+            at = time.perf_counter()
+            r = search.search(b, search.Limits(movetime=ms))
+            spent.append(((time.perf_counter() - at) * 1000 / ms, r.depth))
+        check("three threads stop at the deadline",
+              all(share < 2 for share, _d in spent)
+              and all(d >= 2 for _s, d in spent),
+              ", ".join("%.2f of the time, depth %d" % x for x in spent))
+
+        # A thread that cannot start leaves no other one running.
+        real, calls = core._Copy.sync, []
+
+        def failing(copy):
+            calls.append(copy)
+            if len(calls) == 2:
+                raise core.CoreUnavailable("no memory")
+            return real(copy)
+
+        core._Copy.sync = failing
+        try:
+            search.search(b, search.Limits(movetime=200))
+            raised = False
+        except core.CoreUnavailable:
+            raised = True
+        finally:
+            core._Copy.sync = real
+        check("a failed start stops the threads that did start",
+              raised and threading.active_count() == alive)
+
+        # Two stores mixed in one entry must read as a miss, not as a score.
+        core.set_threads(1)
+        core.clear_hash()
+        clean = core.search(b, 6)
+        fresh = (clean.nodes, clean.score, clean.best)
+        words = (ctypes.c_uint64 * (3 * lib.tt_size())).from_address(
+            lib.tt_where())
+        full = 0
+        for i in range(0, len(words), 3):
+            if words[i]:
+                full += 1
+                words[i + 1 + i % 2] ^= 1 << 20
+        again = core.search(b, 6)
+        check("an entry with words of two stores is a miss",
+              (again.nodes, again.score, again.best) == fresh and full > 100,
+              "%d entries, %d nodes against %d" % (full, again.nodes, fresh[0]))
+    finally:
+        core.set_threads(1)
+        core.unload_net()
+
+
 def test_option_wiring():
     section("each option drives its own switch")
     if not HAVE_C:
@@ -6620,7 +6777,8 @@ def test_option_wiring():
         "FFAPartialDepth": lambda: search.FFA_PARTIAL_DEPTH,
         "TimeFraction": lambda: round(search.NEXT_DEPTH_FRACTION * 100),
         "FFATimeFraction": lambda: round(search.FFA_NEXT_DEPTH_FRACTION * 100),
-        "MultiPV": lambda: engine.multipv, "Hash": lambda: engine.hash_mb}
+        "MultiPV": lambda: engine.multipv, "Hash": lambda: engine.hash_mb,
+        "Threads": core.threads}
     # The function of the C library that each of them has to call. Reading a
     # switch back is not enough: a setter and a getter that are wrong together
     # agree with each other.
@@ -7449,6 +7607,7 @@ def main():
     run(test_protocol_contracts)
     run(test_match_strict)
     run(test_stale_library)
+    run(test_threads)
     run(test_option_wiring)
     run(test_protocol_inputs)
     run(test_bench_tooling)

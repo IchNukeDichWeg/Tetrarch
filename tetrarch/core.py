@@ -15,7 +15,11 @@ The library is located relative to this file, never from a hardcoded path.
 import ctypes
 import hashlib
 import os
+import shutil
 import sys
+import tempfile
+import threading
+import time
 
 from . import board as B
 from . import eval_hand
@@ -234,6 +238,9 @@ def _declare(lib):
     lib.tt_alloc.restype = ctypes.c_int
     lib.tt_alloc.argtypes = [ctypes.c_int]
     lib.tt_size.restype = ctypes.c_uint64
+    lib.tt_where.restype = ctypes.c_void_p
+    lib.tt_share.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
+    lib.tt_stop.argtypes = []
     lib.tt_result_size.restype = ctypes.c_int
     lib.tt_search.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int,
                               ctypes.c_uint64, ctypes.POINTER(TtResult)]
@@ -300,6 +307,7 @@ def _declare(lib):
     lib.tt_get_pvs.restype = ctypes.c_int
     lib.tt_set_lmr.argtypes = [ctypes.c_int]
     lib.tt_get_lmr.restype = ctypes.c_int
+    lib.tt_param_pairs.argtypes = [ctypes.POINTER(ctypes.c_int), ctypes.c_int]
     lib.tt_set_lmr_params.argtypes = [ctypes.c_int, ctypes.c_int]
     lib.tt_set_lazy_eval.argtypes = [ctypes.c_int]
     lib.tt_get_lazy_eval.restype = ctypes.c_int
@@ -439,22 +447,51 @@ def load(path=None):
     return lib
 
 
+#: Counts what makes the copies of set_threads out of date: a new table, a
+#: cleared one, another net.
+_epoch = 0
+
+
+def _changed():
+    global _epoch
+    _epoch += 1
+
+
 def set_hash(mb):
     """Resize and clear the transposition table."""
     lib = load()
+    _changed()
     if not lib.tt_alloc(int(mb)):
         raise CoreUnavailable("could not allocate a %d MB transposition table" % mb)
     return int(lib.tt_size())
 
 
 def clear_hash():
+    _changed()
     load().tt_clear()
+
+
+#: The net that plays, for the copies of set_threads. None is the hand eval.
+_net = None
 
 
 def load_net(net):
     """Push a `nnue.Net` into the C core. From then on tt_eval is the net."""
-    import numpy as np
+    global _net
     lib = load()
+    _push_net(lib, net)
+    _net = net
+    _changed()
+    # Every stored score was produced by the previous evaluation function, so
+    # the table is now poison: probes would serve NNUE scores to a hand-eval
+    # search and the other way round. Costs nothing here and silently corrupts
+    # any A/B that switches eval at runtime if forgotten.
+    lib.tt_clear()
+    return True
+
+
+def _push_net(lib, net):
+    import numpy as np
     arrays = [np.ascontiguousarray(net.w1, dtype=np.int16),
               np.ascontiguousarray(net.b1, dtype=np.int32),
               np.ascontiguousarray(net.w2, dtype=np.int8),
@@ -470,18 +507,15 @@ def load_net(net):
                        for a, t in zip(arrays, types)])
     if not lib.tt_load_net(ctypes.byref(view)):
         raise CoreUnavailable("could not allocate the net")
-    # Every stored score was produced by the previous evaluation function, so
-    # the table is now poison: probes would serve NNUE scores to a hand-eval
-    # search and the other way round. Costs nothing here and silently corrupts
-    # any A/B that switches eval at runtime if forgotten.
-    lib.tt_clear()
-    return True
 
 
 def unload_net():
     """Back to the throwaway hand eval. Clears the table for the same reason
     load_net does."""
+    global _net
     lib = load()
+    _net = None
+    _changed()
     lib.tt_unload_net()
     lib.tt_clear()
 
@@ -1002,6 +1036,165 @@ class Root:
         out = TtResult()
         self.lib.tt_search(self._ref, depth, node_limit, ctypes.byref(out))
         return out
+
+
+class _Copy:
+    """A second copy of the C library in this process, for one more thread.
+
+    The search keeps its state in statics, and two threads must not share them.
+    The loader gives a file of its own statics of its own, so each thread gets
+    a copy of the library file and only the hash table is common.
+    """
+
+    def __init__(self, number):
+        # Another name as well as another file: a loader that has seen the name
+        # may return the library it has.
+        folder = tempfile.mkdtemp(prefix="tetrarch-")
+        path = os.path.join(folder, "thread%d-%s" % (number, _LIBNAME))
+        try:
+            shutil.copy(load()._name, path)
+            self.lib = ctypes.CDLL(path)
+        finally:
+            # Loaded, the file is not needed. Windows does not delete a loaded
+            # library, so there the folder stays in the temp directory.
+            shutil.rmtree(folder, ignore_errors=True)
+        _declare(self.lib)
+        if self.lib.tt_ready():
+            raise CoreUnavailable("could not load a second copy of the library")
+        self.lib.tt_init(ctypes.byref(build_params()))
+        self.epoch = None
+
+    def sync(self):
+        """Take over table, net and every switch of the first library."""
+        main = load()
+        if self.epoch != _epoch:
+            if _net is None:
+                self.lib.tt_unload_net()
+            else:
+                _push_net(self.lib, _net)
+            self.lib.tt_share(main.tt_where(), main.tt_size())
+            self.epoch = _epoch
+        for name in _switches():
+            getattr(self.lib, "tt_set_" + name)(getattr(main, "tt_get_" + name)())
+        pairs = (ctypes.c_int * 8)()
+        main.tt_param_pairs(pairs, 0)
+        self.lib.tt_param_pairs(pairs, 1)
+
+
+_switch_names = None
+
+
+def _switches():
+    """Every switch with a setter and a getter, read off _declare, so that a new
+    one reaches the other threads without a list to keep."""
+    global _switch_names
+    if _switch_names is None:
+        names = symbols()
+        _switch_names = [n[7:] for n in names if n.startswith("tt_set_")
+                         and "tt_get_" + n[7:] in names]
+    return _switch_names
+
+
+#: The library copies made so far, and how many threads play. A copy stays once
+#: it is there: the library cannot be unloaded safely, and it can be used again.
+_copies = []
+_threads = 1
+
+
+def set_threads(count):
+    """Search with `count` threads (Lazy SMP). Default 1, PENDING its A/B
+    (docs/AB.md)."""
+    global _threads
+    while len(_copies) < count - 1:
+        _copies.append(_Copy(len(_copies) + 1))
+    _threads = count
+
+
+def threads():
+    return _threads
+
+
+class Helpers:
+    """The extra threads during one search, as a context manager.
+
+    Each searches the same position on its own and fills the shared table; the
+    first thread finds their work there. Nothing else comes back from them, so
+    the move, the score and the limits are the first thread's alone. With one
+    thread this does nothing.
+
+    `deadline` is a time.perf_counter() value or None. With more than one thread
+    it is kept here, by a thread that ends the first one's search. The estimate
+    from nodes a second that one thread uses (search.py) is far too low when the
+    table answers the first depths, and moves ended after 5 ms of 100.
+    """
+
+    def __init__(self, root, max_depth, deadline=None):
+        self.root, self.max_depth = root, max_depth
+        self.deadline = deadline if _threads > 1 else None
+        self.stopped = threading.Event()
+        self.done = [0] * (_threads - 1)
+        self.running = []
+
+    def __enter__(self):
+        if _threads > 1:
+            try:
+                self._start()
+            except BaseException:       # no __exit__ after a failed __enter__
+                self.__exit__()
+                raise
+        return self
+
+    def _start(self):
+        if self.deadline is not None:
+            self._go(None, self._keep_time)
+        for i, copy in enumerate(_copies[:_threads - 1]):
+            copy.sync()
+            # Copied here and not in the thread: the first thread makes and
+            # unmakes its moves on root.cb as soon as this returns.
+            self._go(copy.lib, self._run, i, copy.lib,
+                     TtBoard.from_buffer_copy(self.root.cb))
+
+    def _go(self, lib, target, *args):
+        t = threading.Thread(target=target, args=args, daemon=True)
+        t.start()
+        self.running.append((t, lib))
+
+    def _keep_time(self):
+        self.stopped.wait(max(0.0, self.deadline - time.perf_counter()))
+        # Again and again, because the next depth sets its own limit.
+        while not self.stopped.is_set():
+            self.root.lib.tt_stop()
+            self.stopped.wait(0.0005)
+
+    def _run(self, i, lib, board):
+        lib.tt_set_rep_history(self.root.reps, self.root.n_reps)
+        hint, out = 0, TtResult()
+        # Every other thread starts one deeper, so they are not all at the same
+        # depth of the same tree.
+        for depth in range(1 + (i + 1) % 2, self.max_depth + 1):
+            if self.stopped.is_set():
+                return
+            lib.tt_set_root_hint(hint)
+            lib.tt_search(ctypes.byref(board), depth, 0, ctypes.byref(out))
+            self.done[i] += out.nodes
+            if out.aborted:
+                return
+            hint = out.best
+
+    def nodes(self):
+        """Nodes of the depths the extra threads have finished."""
+        return sum(self.done)
+
+    def __exit__(self, *_exc):
+        self.stopped.set()
+        for t, lib in self.running:
+            # tt_stop reaches a search that has begun. One that is just about to
+            # begin sets its own limit first, so ask until the thread is gone.
+            while t.is_alive():
+                if lib is not None:
+                    lib.tt_stop()
+                t.join(0.0005)
+        return False
 
 
 def available():

@@ -2148,6 +2148,26 @@ the old rules; why was not measured. It costs depth: 320 book positions to depth
 take 24 to 29% more nodes with it (the median position 36 to 46%), at about the same
 speed. So the gain at fixed nodes is not one at fixed time until that is measured.
 
+### Threads -- built 22.12.2026, default 1, PENDING its A/B
+
+`Threads` runs the same search several times at once on one hash table (Lazy SMP).
+The first thread plays: its score, its move and its limits are the only ones that
+count, and `go nodes` counts its nodes. The others search the same position,
+every second one a depth ahead, and what they store saves the first one work.
+
+Each extra thread runs its own copy of the C library file, because the search
+keeps its state in statics. So one thread pays almost nothing for the option:
+0.1% more instructions over five positions to depth 8, and the same tree. A
+stored entry is three words, with the key xored over the other two, so an entry
+that two threads wrote at once reads as a miss.
+
+The first thread's node estimate for the clock does not fit here, because the table
+answers its first depths. So a thread that waits for the deadline ends the search.
+
+Two limits, on purpose. MultiPV above 1 uses one thread. And a match with
+Threads=2 needs two cores for that engine, so run it with a quarter of the
+machine's threads as workers, not half.
+
 ### FFA generation 1 -- CONFIRMED, +106.05 +/- 5.55
 
 The first FFA self-play dataset and the first net trained on it. Recorded now
