@@ -41,6 +41,10 @@ mode and setup (`nets/bundle.txt`).
 
 ## Strength
 
+![Elo, search depth and speed of each release](docs/progress.svg)
+
+The numbers behind the graph, and how to read them: [`docs/PROGRESS.md`](docs/PROGRESS.md).
+
 Every release below is confirmed over at least 10,000 games with a full four-game
 seat rotation, against a null self-test on the same harness. The fixed-nodes
 harness is certified at −0.31 ± 6.58 after an orientation fix; the fixed-time
@@ -80,10 +84,10 @@ games were also all played from `classic`. Every FFA row up to v10 is listed bot
 | [v1](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v1) | killer moves | +50.42 ± 6.41 | fixed nodes |
 
 Since v0 the search tree at classic depth 5 has gone from 228,628 nodes to 3,227.
-Mean depth at a 20,000-node budget went from 3.73 to 5.25 before v9 and has not been
-re-measured since. v9 also made the core +70% faster on x86 (2x EPYC 7443) and
-+18% on Apple (M5 Pro), node for node identical. v11 adds +12% in Teams and +7% in FFA
-on x86 (EPYC 7R32), and about +56% and +41% on the M5 Pro, again node for node identical.
+Mean depth at a 20,000-node budget went from 3.73 to 5.25 before v9. v9 also made the
+core +70% faster on x86 (2x EPYC 7443) and +18% on Apple (M5 Pro), node for node
+identical. v11 adds +12% in Teams and +7% in FFA on x86 (EPYC 7R32), and about +56% and
++41% on the M5 Pro, again node for node identical.
 
 The largest gain is the one that was predicted to be negative. Chess intuition
 about a feature's value does not survive the move to four seats -- see
@@ -116,6 +120,7 @@ over 10,000,000 random positions, and perft exact against
 |---|---|
 | [`docs/RULES.md`](docs/RULES.md) | the normative rules, with sources and assumptions |
 | [`docs/AB.md`](docs/AB.md) | every measured result, rejection and harness bug |
+| [`docs/PROGRESS.md`](docs/PROGRESS.md) | Elo, depth and speed of every release |
 | [`docs/PERFT.md`](docs/PERFT.md) | pinned node counts and the reference machine |
 | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | how the protocol diverges from UCI, and why |
 | [`docs/RELEASING.md`](docs/RELEASING.md) | what earns a version number |

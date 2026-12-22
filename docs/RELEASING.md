@@ -78,3 +78,9 @@ Python plus a C shared library that `setup.sh` builds per machine, and shipping
 a `.so` for one architecture would be worse than shipping none. A real binary
 asset means choosing which platforms to build for, and that is a project
 rather than a step.
+
+## The progress graph
+
+Once the tag exists, add the release to `docs/progress.json` with the Elo of its confirm
+match and run `python3 scripts/progress.py --measure`. It measures depth and speed of every
+release and draws `docs/progress.svg` for the README. See [`PROGRESS.md`](PROGRESS.md).

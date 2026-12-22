@@ -1,0 +1,256 @@
+{
+ "machine": "Apple M5 Pro",
+ "measured": "22.12.2026",
+ "positions": {
+  "teams": [
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','','','l4:k4')}-3,yR,1,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,yP,yP,yP,1,yP,yP,3/3,yN,4,yP,5/bR,bP,9,gP,1,gR/bN,bP,10,gP,gN/bB,1,bP,9,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,8,rB,1,gP,gB/bN,bP,10,gP,gN/bR,2,bP,6,gP,2,gR/6,rP,7/3,rP,rP,rP,1,rP,rP,rP,rP,3/3,rR,rN,1,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('h3:h4','','','')}-3,yR,1,yB,yK,yQ,yB,1,yR,3/3,yP,yP,yP,yP,yP,1,yP,yP,3/5,yN,2,yN,5/bR,bP,6,yP,3,gP,gR/bN,bP,10,gP,gN/1,bP,10,gP,gB/bK,1,bP,8,gP,1,gQ/bQ,bP,10,gP,gK/bB,bP,bN,8,gN,gP,gB/1,bP,9,gP,2/bR,bP,4,rN,rP,4,gP,gR/6,bB,7/3,rP,rP,rP,rP,1,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('f3:f4','c11:d11','','')}-3,yR,yN,yB,yK,1,yB,yN,yR,3/4,yP,yP,yP,2,yP,yP,3/3,yP,3,yP,yP,5/bR,2,bP,8,gP,gR/2,bP,9,gP,gN/bB,bP,bN,8,gP,yQ,gB/bK,bP,9,gP,1,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,bP,9,gP,1,gN/bR,1,bP,2,rP,3,rP,gP,2,gR/10,rP,3/3,rP,rP,1,rP,rP,rP,rB,4/3,rR,rN,rB,rQ,rK,1,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-{'enPassant':('','','j12:j11','')}-3,yR,1,yB,yK,yQ,yB,yN,yR,3/6,yP,yP,yP,1,yP,3/3,yN,yP,9/bR,bP,1,yP,1,yP,3,yP,2,gP,gR/1,bP,10,gP,gN/1,bP,bN,bB,8,gP,gB/bK,bB,10,gP,1/bQ,2,bP,6,gP,2,gK/1,bP,10,gP,1/bN,1,bP,5,rN,3,gP,gN/bR,bP,5,rP,1,gQ,2,gP,gR/14/3,rP,rP,rP,rP,1,rP,rP,rP,3/3,rR,rN,rB,gB,rK,2,rR,3",
+   "R-0,0,0,0-1,0,1,1-0,0,1,1-0,0,0,0-5-3,yR,1,yB,yK,yQ,yB,yN,yR,3/4,yP,1,yP,yP,yP,5/3,yP,1,yN,8/bR,2,bP,1,yP,3,yP,yP,gP,1,gR/bN,bP,10,gP,1/bB,bP,1,bB,8,gP,gB/3,bP,6,gP,1,gN,gQ/bQ,bK,1,bP,8,gP,gK/2,bP,7,gP,2,gB/bN,bP,9,gP,2/bR,bP,1,rP,1,rP,5,gN,gP,gR/14/3,rR,rP,1,rP,rP,rP,rP,rP,3/4,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-2-3,yR,yN,yB,yK,yQ,1,yN,yR,3/3,yP,yP,yP,yP,1,yP,yP,yP,3/7,yP,6/bR,bP,10,gP,gR/bN,1,bP,6,gN,2,gP,1/bB,bP,1,yB,8,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,bP,10,gP,gN/bR,1,bP,4,rP,4,gP,gR/8,rQ,5/3,rP,rP,rP,rP,1,rP,rP,rP,3/3,rR,rN,rB,1,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','','f12:f11','l8:k8')}-3,yR,1,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,1,yP,yP,yP,1,yP,3/3,yN,5,yP,4/bR,bP,3,yP,6,gP,gR/bN,2,bP,7,gP,1,gN/bB,bP,10,gP,gB/bK,bP,8,gP,2,gQ/bQ,1,bP,9,gP,gK/bB,bP,10,gP,gB/bN,bP,10,gP,gN/bR,1,bP,3,rP,4,gP,1,gR/7,rB,2,rN,3/3,rP,rP,rP,1,rP,rP,rP,rP,3/3,rR,rN,1,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/4,yP,yP,1,yP,1,yP,4/6,yP,7/bR,bP,1,yP,4,yP,1,yP,1,gP,gR/bN,3,bP,7,gP,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,8,gP,2,gK/1,bP,10,gP,1/bN,bB,bP,1,gB,3,rP,3,gP,gN/bR,bP,8,rP,1,gP,gR/7,rP,6/3,rP,rP,rP,rP,2,rP,4/3,rR,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,0,1,1-1,0,1,1-0,0,0,0-1-{'enPassant':('h3:h4','c8:d8','','')}-3,yR,1,yB,yK,yQ,yB,yN,yR,3/5,yP,1,yP,yP,yP,yP,3/3,yP,yP,9/bR,bP,6,gB,3,gP,gR/bN,bP,9,gP,1,gN/bB,bP,4,yN,5,gP,gB/3,bP,8,gP,gQ/bK,2,bP,6,gP,2,gK/bB,1,bP,9,gP,1/bN,1,bP,9,gP,gN/bR,bP,5,rP,2,rP,1,gP,gR/5,rP,2,rN,5/3,rP,rP,1,rP,1,rP,rP,4/3,rR,rN,rB,1,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,0,0,1-1,0,0,1-0,0,0,0-0-{'enPassant':('','','','l8:k8')}-3,yR,yN,yB,1,yQ,2,yR,3/3,yP,yP,yK,yP,yP,yP,1,yP,3/5,yP,3,yP,yB,3/bR,bP,8,yN,gP,1,gR/bN,1,rB,8,gN,gP,gN/bK,2,bP,6,gP,2,gB/2,bP,7,gP,2,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,bP,10,gP,1/bR,1,bP,rP,1,bB,6,gP,gR/6,rP,7/4,rP,rP,1,rP,rP,rP,rP,3/3,rR,rN,1,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('g3:g4','','','l5:k5')}-3,yR,yN,yB,yK,1,yB,yN,yR,3/3,yP,yP,yP,yP,yP,1,yP,yP,3/9,yQ,4/bR,2,bP,4,yP,3,gP,gR/bN,bP,9,gP,1,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,bN,9,gP,gB/1,bP,8,gP,2,gN/bR,bP,4,rP,5,gP,gR/8,rN,5/3,rP,rP,rP,1,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','','f12:f11','')}-3,yR,yN,yB,yK,yQ,yB,1,yR,3/3,yP,yP,1,yP,1,yP,yP,yP,3/7,yP,2,yN,3/bR,bP,3,yP,6,gP,gR/bN,bP,9,gP,1,gN/bB,2,bP,8,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,1,bP,7,gN,1,gP,gB/bN,bP,10,gP,1/bR,1,bP,3,rP,5,gP,gR/14/3,rP,rP,rP,1,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,0,1-1,1,1,1-0,0,0,0-2-4,yR,yB,yK,yQ,yB,1,yR,3/3,yP,yP,yP,yP,yP,yP,1,yP,3/3,yN,4,yN,5/bR,1,bP,6,yP,gP,2,gR/bN,bP,10,gP,gN/bB,1,bP,9,gP,gB/bK,bP,10,gP,gQ/bQ,2,bP,8,gP,gK/bB,2,bP,8,gP,gB/bN,bP,8,gP,3/bR,bP,1,rP,1,rN,6,gP,gR/8,rP,gN,4/4,rP,rP,rP,rP,1,rP,rP,3/3,rR,1,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/4,yP,1,yP,yP,yP,yP,yP,3/3,yP,10/bR,bP,9,gP,1,gR/bN,bP,3,yP,3,gP,4/bB,1,bP,8,gN,gP,gB/bK,bP,10,gP,gQ/1,bP,10,gP,gK/bB,1,bP,bQ,8,gP,gB/bN,bP,2,rN,5,gP,2,gN/bR,1,bP,1,rP,rP,6,gP,gR/10,rP,3/3,rP,2,rP,rP,rP,rP,4/3,rR,1,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-0,1,1,1-0,0,0,0-0-3,yR,1,yB,yK,yQ,yB,1,yR,3/3,yP,yP,yP,1,yN,yP,yP,yP,3/6,yP,gB,6/bR,bP,10,gP,gR/bN,bP,10,gP,gN/bB,bP,9,gP,1,gB/bK,bP,3,yN,4,gP,2,gQ/2,bP,8,gP,1,gK/bB,bP,4,bQ,5,gP,1/bN,bP,8,gP,2,gN/bR,3,bP,rN,6,gP,gR/5,rP,3,rP,rN,3/3,rP,rP,1,rP,rP,rP,1,rP,3/4,rR,rB,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-{'enPassant':('d3:d4','','','')}-3,yR,yN,yB,yK,yQ,yB,1,yR,3/3,yP,yP,yP,yP,yP,yP,yP,4/8,yN,1,yP,3/bR,bP,bN,9,gP,gR/1,bP,10,gP,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,9,gP,gN,gK/bB,bP,10,gP,gB/bN,2,bP,8,gP,1/bR,bP,1,rP,rP,7,gP,gR/14/5,rP,rP,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/4,yP,1,yP,yP,yP,yP,4/5,yP,4,yP,3/bR,bP,1,yP,7,gP,1,gR/bN,bP,8,gP,2,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,1,bP,8,gP,1,gK/bB,bP,10,gP,gB/1,bP,2,bN,7,gP,gN/bR,bP,7,rP,2,gP,gR/5,rN,2,rN,5/3,rP,rP,rP,rP,rP,rP,1,rP,3/3,rR,1,rB,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,0,1-0,0,0,0-2-{'enPassant':('','c10:d10','','')}-3,yR,yN,yB,yK,yQ,yB,yN,4/3,yP,yP,yP,1,yP,1,yP,yR,3/6,yP,1,yP,1,yP,3/bR,bP,9,gP,1,gR/bN,2,bP,8,gP,1/1,bP,9,gN,gP,gB/bK,bB,bP,9,gP,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,2,bP,8,gP,gN/bR,bP,6,rP,3,gP,gR/9,rP,4/3,rP,rP,rP,rP,rP,1,rB,rP,3/3,rR,rN,rB,rQ,rK,1,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-3-{'enPassant':('e3:e4','','','')}-3,yR,yN,yB,yK,yQ,yB,1,yR,3/3,yP,yP,1,yP,yP,yP,yP,yP,3/14/bR,bP,3,yP,5,gP,1,gR/bN,2,bP,5,yN,2,gP,1/bB,bP,10,gP,gB/bK,bP,bB,9,gP,gQ/bQ,bN,bP,7,gN,1,gP,gK/1,bP,8,gP,2,gB/2,bP,9,gP,1/bR,bP,2,rP,6,gN,gP,gR/6,rP,rB,rP,1,rP,3/3,rP,1,rP,1,rP,1,rP,4/3,rR,rN,1,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-0,1,1,1-1,1,1,1-0,0,0,0-1-3,yR,yN,1,yK,yQ,yB,1,yR,3/5,yP,1,yP,yP,1,yP,3/3,bB,yP,1,yP,1,yN,yP,4/bR,bP,6,yB,3,gP,gR/bN,2,bP,8,gP,1/1,bP,9,gP,1,gB/bK,bP,6,gN,1,gP,2,gQ/bQ,bN,1,bP,8,gP,gK/bB,2,bP,8,gP,gB/1,bP,7,rN,2,gP,gN/bR,bP,5,rP,2,rP,1,gP,gR/14/3,rP,rP,rP,rP,rB,rP,rP,4/3,rR,rN,rB,rQ,rK,1,rR,4",
+   "R-0,0,0,0-0,1,1,1-1,1,1,1-0,0,0,0-4-3,yR,yN,yB,yK,yQ,yB,1,yR,3/3,yP,yP,1,yP,yP,yP,yP,yP,3/10,yN,3/bR,bP,bN,2,yP,4,gQ,1,gP,gR/1,bP,10,gP,gN/bB,bP,9,gP,1,gB/bK,bP,10,gP,1/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,bP,10,gP,gN/bR,1,bP,9,gP,gR/10,rN,3/3,rP,rP,rP,rP,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,rR,4",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','c11:d11','h12:h11','l8:k8')}-3,yR,yN,yB,yK,yQ,yB,1,yR,3/3,yP,yP,yP,yP,1,yP,yP,yP,3/14/bR,2,bP,3,yP,2,yN,1,gP,gR/bN,bP,10,gP,gN/1,bP,10,gP,gB/bK,2,bP,6,gP,2,gQ/bQ,bP,bB,9,gP,gK/bB,bP,10,gP,gB/bN,bP,8,gP,3/bR,bP,9,gN,gP,gR/5,rN,2,rP,1,rP,3/3,rP,rP,rP,rP,rP,1,rP,4/3,rR,1,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','c10:d10','','l8:k8')}-3,yR,yN,yB,yK,1,yB,yN,yR,3/3,yP,yP,yP,yP,yP,1,yP,yP,3/14/bR,bP,6,yP,1,yQ,1,gP,gR/bN,2,bP,8,gP,1/bB,bP,10,gP,gB/bK,bP,7,gN,gP,2,gQ/bQ,1,bP,9,gP,gK/bB,1,bP,9,gP,gB/bN,bP,rQ,9,gP,gN/bR,1,bP,7,gP,2,gR/3,rN,1,rP,2,rN,5/3,rP,rP,1,rP,rP,rP,rP,rP,3/3,rR,1,rB,1,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,0-0,1,1,0-0,0,0,0-3-3,yR,yN,yB,yK,yQ,2,yR,3/3,yP,bB,1,yP,yP,yP,yB,yP,3/9,gP,4/bR,bP,3,yP,7,gR/bN,1,bP,6,yN,2,gP,gN/2,bP,9,gP,gB/bK,bQ,1,bP,8,gP,gQ/1,bP,8,gP,1,gK,1/bB,bP,10,gP,gB/bN,bP,10,gP,gN/bR,bP,3,rP,6,gP,gR/4,rP,rN,2,rP,5/3,rP,2,rP,rP,1,rP,rP,3/4,rR,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-0,1,0,1-1,0,0,1-0,0,0,0-2-{'enPassant':('i3:i4','c7:d7','','')}-3,yR,yN,yB,2,yB,yN,yR,3/3,yP,yP,yK,yQ,1,yP,1,yP,3/5,yP,yP,7/bR,bP,bN,4,yP,1,yP,2,gP,gR/1,bP,9,gQ,gP,gN/bB,1,bP,8,gP,1,gB/bK,bP,10,gP,1/bQ,2,bP,7,gP,1,gK/bB,bP,8,gP,3/bN,bP,8,gP,2,gN/2,bR,1,bP,3,rP,rP,rP,gB,gP,gR/4,rP,rP,4,rR,3/3,rP,2,rP,rP,6/3,rR,rN,rB,rQ,rK,rB,rN,4",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-{'enPassant':('','','i12:i11','')}-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,1,yP,yP,1,yP,yP,3/5,yP,8/bR,bP,bN,5,yP,3,gP,gR/1,bP,10,gP,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,9,gN,gP,gB/bN,1,bP,7,gP,3/bR,bP,8,rP,1,gP,gR/8,rN,5/3,rP,rP,rP,rP,rP,rP,rP,4/3,rR,rN,rB,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-2-{'enPassant':('','c11:d11','','')}-3,yR,yN,yB,yK,yQ,yB,1,yR,3/3,yP,yP,yP,yP,yN,1,yP,yP,3/7,yP,gQ,5/bR,2,bP,4,yP,3,gP,gR/bN,2,bP,8,gP,gN/bB,bP,10,gP,gB/bK,1,bP,7,gP,3/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,bP,10,gP,gN/bR,bP,10,gP,gR/6,rP,1,rN,5/3,rP,rP,rP,rQ,rP,rP,rP,rP,3/3,rR,rN,rB,1,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,0,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','','','l7:k7')}-4,yR,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,1,yP,yP,yP,yP,yP,3/14/bR,bP,1,yN,1,yP,6,gP,gR/bN,3,bP,7,gP,gN/bB,bP,10,gP,gB/bK,1,bP,9,gP,gQ/bQ,bP,8,gP,2,gK/bB,2,bP,7,gP,1,gB/bN,bP,8,gP,2,gN/bR,bP,4,rP,4,gP,1,gR/3,rN,3,rP,6/3,rP,rP,rP,rQ,1,rP,rP,rP,3/3,rR,1,rB,1,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-2-3,yR,yN,yB,yK,1,yB,yN,yR,3/3,yP,yP,1,yP,2,yP,yP,3/5,yP,2,yP,5/bR,bP,bN,4,yP,4,gP,gR/3,bP,5,yQ,2,gP,gN/bB,bP,8,gP,gQ,1,rB/bK,bP,9,gP,2/bQ,bP,10,gP,gK/bB,bP,9,gP,1,gB/bN,3,bP,7,gP,gN/bR,1,bP,4,rP,4,gP,gR/3,rN,2,rP,7/3,rP,rP,rP,2,rP,rP,rP,3/3,rR,2,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-3-3,yR,1,yB,yK,yQ,yB,1,yR,3/4,yP,yP,yP,yP,yP,yP,4/5,yN,8/bR,bP,1,yP,6,yP,gP,1,gR/bN,bP,9,yN,gP,1/bB,1,bP,9,gP,gB/bK,bP,8,gP,1,gN,1/bQ,bP,9,gP,gQ,gK/1,bP,10,gP,gB/4,bP,7,gP,1/bR,bP,1,bN,1,rP,5,gN,gP,gR/3,rN,3,rP,2,rP,3/3,rP,rP,1,rP,1,rP,rP,4/3,rR,1,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/4,yP,1,yP,yP,yP,yP,yP,3/5,yP,8/bR,bP,1,yP,8,gP,gR/1,bP,10,gP,gN/bB,bP,bN,9,gP,gB/bK,1,bP,8,gP,1,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,bP,10,gP,gN/bR,bP,2,rP,5,gP,2,gR/8,rN,5/3,rP,1,rP,rP,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-{'enPassant':('','c9:d9','','')}-3,yR,yN,1,yK,yQ,yB,yN,yR,3/3,yP,1,yP,yP,yP,yP,yP,4/4,yP,4,gQ,yP,3/bR,bP,yB,9,gP,gR/bN,bP,10,gP,gN/bB,2,bP,6,gP,2,gB/bK,bP,10,gP,1/bQ,bP,10,gP,gK/bB,bP,bN,9,gP,gB/1,bP,10,gP,gN/bR,1,bP,8,gP,1,gR/6,rP,7/3,rP,rP,rP,1,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-3-3,yR,yN,1,yK,yQ,yB,yN,yR,3/4,yP,yP,1,yP,yP,yP,yP,3/4,rQ,1,yP,7/bR,bP,1,yP,8,gP,gR/3,bP,4,gB,1,gP,2,gN/bB,bP,1,bN,8,gP,1/bK,bP,11,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,1,bP,9,gP,gN/bR,bP,10,gP,gR/3,rP,1,rP,yB,7/4,rP,1,rP,rP,rP,rP,rP,3/3,rR,rN,rB,1,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,0,0-1,0,1,1-0,0,0,0-1-{'enPassant':('','','e12:e11','')}-4,yN,yB,yK,yQ,1,yN,yR,3/3,yR,1,yP,yP,1,yP,yP,yP,3/3,yP,2,yB,gB,6/bR,bP,2,yP,2,yP,4,gP,gR/1,bP,10,gP,1/bB,bP,2,rB,6,gN,gP,gB/bK,bP,3,bN,6,gP,gQ/bQ,bP,9,gP,1,gK/bB,bP,10,gP,1/bN,bP,10,gP,gN/1,bR,bP,5,rP,1,gP,1,gR,1/3,rP,5,rP,4/4,rP,rP,rP,rP,2,rP,3/3,rR,rN,rB,rQ,rK,1,rN,rR,3",
+   "R-0,0,0,0-0,1,1,1-1,1,1,1-0,0,0,0-0-3,yR,yN,yB,yK,yQ,1,yN,yR,3/3,yP,1,yP,yP,1,yP,1,yP,3/4,yP,9/bR,bP,5,yP,2,gP,2,gR/1,bP,7,yP,2,gP,gN/bB,1,bN,1,bP,7,gP,gB/bK,bP,4,yB,4,gB,gP,gQ/bQ,bP,7,gP,3,gK/bB,3,bP,6,rP,gP,1/bN,1,bP,10,gN/bR,bP,7,rP,1,gP,1,gR/5,rN,4,rR,3/3,rP,rP,rP,rP,rP,rP,5/3,rR,1,rB,rQ,rK,rB,rN,4",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-{'enPassant':('','','h12:h11','')}-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,yP,yP,1,yP,1,yP,3/9,yP,4/bR,bP,5,yP,4,gP,gR/bN,bP,10,gP,gN/bB,bP,10,gP,gB/bK,bP,bB,9,gP,gQ/bQ,1,bP,9,gP,gK/1,bP,10,gP,1/bN,bP,8,gP,1,gB,gN/bR,bP,8,rP,1,gP,gR/4,rP,9/3,rP,1,rP,rP,rP,rP,rP,4/3,rR,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-3,yR,1,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,yP,1,yP,yP,yP,4/5,yN,yP,7/bR,bP,8,yP,1,gP,gR/bN,bP,9,gP,1,gN/bB,2,bP,8,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/3,bP,8,gP,gN/bR,bP,bN,5,rP,3,gP,gR/9,rP,4/3,rP,rP,rP,rP,rP,2,rP,3/3,rR,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('f3:f4','','','')}-3,yR,1,yB,yK,gB,1,yN,yR,3/3,yP,bB,yP,1,yP,yP,1,yP,3/9,yP,4/bR,bP,9,yB,gP,gR/bN,2,bP,2,yN,5,gP,gN/1,bP,10,gP,gB/bK,bP,10,gP,1/bQ,bP,9,gP,1,gK/bB,bP,10,gP,1/bN,3,bP,7,gP,gN/bR,bP,2,rP,rP,3,gQ,2,gP,gR/3,rN,10/3,rP,2,rP,rP,rP,rP,rP,3/3,rR,1,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,0-0,0,0,0-2-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/3,yP,1,yP,yP,yP,1,yP,yP,3/4,yP,9/bR,bP,7,gP,3,gR/bN,bP,6,yP,3,gP,gN/bB,1,bP,9,gP,gB/bK,bP,10,gP,gQ/1,bP,10,gP,gK/bB,1,bP,9,gP,gB/bN,bP,9,gP,1,gN/bR,2,bQ,bP,7,gP,gR/4,rQ,rP,2,rP,1,rP,3/4,rP,1,rP,rP,1,rP,4/3,rR,rN,rB,1,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,0,0-1,1,0,1-0,0,0,0-0-3,yR,yN,yB,yQ,2,yN,yR,3/3,yP,1,yP,yP,1,yP,yP,yP,3/4,yP,1,yB,yK,6/bR,1,bP,4,yP,1,gP,3,gR/bN,bP,10,gP,gN/bB,bP,9,gP,1,gB/bK,bP,10,gP,gQ/2,bP,9,gP,gK/3,bP,7,gN,gP,gB/1,bP,10,gP,1/bR,bP,bN,6,rP,gP,1,gR,1/8,rP,1,rP,3/3,rP,rP,bQ,rP,rP,1,rB,4/3,rR,rN,rB,rQ,rK,1,rN,rR,3"
+  ],
+  "ffa": [
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','','','l4:k4')}-3,yR,1,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,yP,yP,yP,1,yP,yP,3/3,yN,4,yP,5/bR,bP,9,gP,1,gR/bN,bP,10,gP,gN/bB,1,bP,9,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,8,rB,1,gP,gB/bN,bP,10,gP,gN/bR,2,bP,6,gP,2,gR/6,rP,7/3,rP,rP,rP,1,rP,rP,rP,rP,3/3,rR,rN,1,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('h3:h4','','','')}-3,yR,1,yB,yK,yQ,yB,1,yR,3/3,yP,yP,yP,yP,yP,1,yP,yP,3/5,yN,2,yN,5/bR,bP,6,yP,3,gP,gR/bN,bP,10,gP,gN/1,bP,10,gP,gB/bK,1,bP,8,gP,1,gQ/bQ,bP,10,gP,gK/bB,bP,bN,8,gN,gP,gB/1,bP,9,gP,2/bR,bP,4,rN,rP,4,gP,gR/6,bB,7/3,rP,rP,rP,rP,1,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('f3:f4','c11:d11','','')}-3,yR,yN,yB,yK,1,yB,yN,yR,3/4,yP,yP,yP,2,yP,yP,3/3,yP,3,yP,yP,5/bR,2,bP,8,gP,gR/2,bP,9,gP,gN/bB,bP,bN,8,gP,yQ,gB/bK,bP,9,gP,1,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,bP,9,gP,1,gN/bR,1,bP,2,rP,3,rP,gP,2,gR/10,rP,3/3,rP,rP,1,rP,rP,rP,rB,4/3,rR,rN,rB,rQ,rK,1,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-1,5,0,9-1-{'enPassant':('','','j12:j11','')}-3,yR,1,yB,yK,yQ,yB,yN,yR,3/6,yP,yP,yP,1,yP,3/3,yN,yP,9/bR,bP,1,yP,1,yP,3,yP,2,gP,gR/1,bP,10,gP,gN/1,bP,bN,bB,8,gP,gB/bK,bB,10,gP,1/bQ,2,bP,6,gP,2,gK/1,bP,10,gP,1/bN,1,bP,5,rN,3,gP,gN/bR,bP,5,rP,1,gQ,2,gP,gR/14/3,rP,rP,rP,rP,1,rP,rP,rP,3/3,rR,rN,rB,gB,rK,2,rR,3",
+   "R-0,0,0,0-1,0,1,1-0,0,1,1-0,0,0,0-5-3,yR,1,yB,yK,yQ,yB,yN,yR,3/4,yP,1,yP,yP,yP,5/3,yP,1,yN,8/bR,2,bP,1,yP,3,yP,yP,gP,1,gR/bN,bP,10,gP,1/bB,bP,1,bB,8,gP,gB/3,bP,6,gP,1,gN,gQ/bQ,bK,1,bP,8,gP,gK/2,bP,7,gP,2,gB/bN,bP,9,gP,2/bR,bP,1,rP,1,rP,5,gN,gP,gR/14/3,rR,rP,1,rP,rP,rP,rP,rP,3/4,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-2-3,yR,yN,yB,yK,yQ,1,yN,yR,3/3,yP,yP,yP,yP,1,yP,yP,yP,3/7,yP,6/bR,bP,10,gP,gR/bN,1,bP,6,gN,2,gP,1/bB,bP,1,yB,8,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,bP,10,gP,gN/bR,1,bP,4,rP,4,gP,gR/8,rQ,5/3,rP,rP,rP,rP,1,rP,rP,rP,3/3,rR,rN,rB,1,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','','f12:f11','l8:k8')}-3,yR,1,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,1,yP,yP,yP,1,yP,3/3,yN,5,yP,4/bR,bP,3,yP,6,gP,gR/bN,2,bP,7,gP,1,gN/bB,bP,10,gP,gB/bK,bP,8,gP,2,gQ/bQ,1,bP,9,gP,gK/bB,bP,10,gP,gB/bN,bP,10,gP,gN/bR,1,bP,3,rP,4,gP,1,gR/7,rB,2,rN,3/3,rP,rP,rP,1,rP,rP,rP,rP,3/3,rR,rN,1,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/4,yP,yP,1,yP,1,yP,4/6,yP,7/bR,bP,1,yP,4,yP,1,yP,1,gP,gR/bN,3,bP,7,gP,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,8,gP,2,gK/1,bP,10,gP,1/bN,bB,bP,1,gB,3,rP,3,gP,gN/bR,bP,8,rP,1,gP,gR/7,rP,6/3,rP,rP,rP,rP,2,rP,4/3,rR,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,0,1,1-1,0,1,1-9,9,0,1-1-{'enPassant':('h3:h4','c9:d9','','')}-3,yR,1,yB,yK,yQ,yB,yN,yR,3/5,yP,1,yP,yP,yP,yP,3/3,yP,yP,9/bR,bP,6,gB,3,gP,gR/bN,bP,9,gP,1,gN/bB,2,bP,2,yN,5,gP,gB/1,bP,10,gP,gQ/bK,2,bP,6,gP,2,gK/bB,1,bP,9,gP,1/bN,1,bP,9,gP,gN/bR,bP,5,rP,2,rP,1,gP,gR/5,rP,2,rN,5/3,rP,rP,1,rP,1,rP,rP,4/3,rR,rN,rB,1,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,0,0-1,1,0,1-2,0,5,0-4-3,yR,yN,yB,1,yQ,yB,1,yR,3/3,yP,2,yP,yP,yP,1,yP,3/5,yK,3,yP,4/bR,bP,bN,1,yP,5,yN,gP,1,gR/2,bP,9,gP,gN/3,bP,6,gP,2,gB/bK,1,bP,7,gN,gP,1,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,bP,10,gP,gR/bR,1,bP,rP,1,bB,6,gP,1/5,rN,rP,7/4,rP,rP,1,rP,rP,rP,rP,3/3,rR,2,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('g3:g4','','','l5:k5')}-3,yR,yN,yB,yK,1,yB,yN,yR,3/3,yP,yP,yP,yP,yP,1,yP,yP,3/9,yQ,4/bR,2,bP,4,yP,3,gP,gR/bN,bP,9,gP,1,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,bN,9,gP,gB/1,bP,8,gP,2,gN/bR,bP,4,rP,5,gP,gR/8,rN,5/3,rP,rP,rP,1,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','','f12:f11','')}-3,yR,yN,yB,yK,yQ,yB,1,yR,3/3,yP,yP,1,yP,1,yP,yP,yP,3/7,yP,2,yN,3/bR,bP,3,yP,6,gP,gR/bN,bP,9,gP,1,gN/bB,2,bP,8,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,1,bP,7,gN,1,gP,gB/bN,bP,10,gP,1/bR,1,bP,3,rP,5,gP,gR/14/3,rP,rP,rP,1,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,0,1-1,1,1,1-0,0,0,0-2-4,yR,yB,yK,yQ,yB,1,yR,3/3,yP,yP,yP,yP,yP,yP,1,yP,3/3,yN,4,yN,5/bR,1,bP,6,yP,gP,2,gR/bN,bP,10,gP,gN/bB,1,bP,9,gP,gB/bK,bP,10,gP,gQ/bQ,2,bP,8,gP,gK/bB,2,bP,8,gP,gB/bN,bP,8,gP,3/bR,bP,1,rP,1,rN,6,gP,gR/8,rP,gN,4/4,rP,rP,rP,rP,1,rP,rP,3/3,rR,1,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/4,yP,1,yP,yP,yP,yP,yP,3/3,yP,10/bR,bP,9,gP,1,gR/bN,bP,3,yP,3,gP,4/bB,1,bP,8,gN,gP,gB/bK,bP,10,gP,gQ/1,bP,10,gP,gK/bB,1,bP,bQ,8,gP,gB/bN,bP,2,rN,5,gP,2,gN/bR,1,bP,1,rP,rP,6,gP,gR/10,rP,3/3,rP,2,rP,rP,rP,rP,4/3,rR,1,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-0,1,1,1-0,0,0,1-0-3,yR,1,yB,yK,yQ,yB,1,yR,3/3,yP,yP,yP,1,yN,yP,yP,yP,3/6,yP,gB,6/bR,bP,10,gP,gR/bN,bP,10,gP,gN/bB,bP,9,gP,1,gB/bK,bP,3,yN,4,gP,2,gQ/2,bP,8,gP,1,gK/bB,bP,4,bQ,5,gP,1/bN,bP,8,gP,2,gN/bR,3,bP,rN,6,gP,gR/5,rP,3,rP,rN,3/3,rP,rP,1,rP,rP,rP,1,rP,3/4,rR,rB,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-{'enPassant':('d3:d4','','','')}-3,yR,yN,yB,yK,yQ,yB,1,yR,3/3,yP,yP,yP,yP,yP,yP,yP,4/8,yN,1,yP,3/bR,bP,bN,9,gP,gR/1,bP,10,gP,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,9,gP,gN,gK/bB,bP,10,gP,gB/bN,2,bP,8,gP,1/bR,bP,1,rP,rP,7,gP,gR/14/5,rP,rP,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/4,yP,1,yP,yP,yP,yP,4/5,yP,4,yP,3/bR,bP,1,yP,7,gP,1,gR/bN,bP,8,gP,2,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,1,bP,8,gP,1,gK/bB,bP,10,gP,gB/1,bP,2,bN,7,gP,gN/bR,bP,7,rP,2,gP,gR/5,rN,2,rN,5/3,rP,rP,rP,rP,rP,rP,1,rP,3/3,rR,1,rB,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,0,1-0,0,0,0-2-{'enPassant':('','c10:d10','','')}-3,yR,yN,yB,yK,yQ,yB,yN,4/3,yP,yP,yP,1,yP,1,yP,yR,3/6,yP,1,yP,1,yP,3/bR,bP,9,gP,1,gR/bN,2,bP,8,gP,1/1,bP,9,gN,gP,gB/bK,bB,bP,9,gP,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,2,bP,8,gP,gN/bR,bP,6,rP,3,gP,gR/9,rP,4/3,rP,rP,rP,rP,rP,1,rB,rP,3/3,rR,rN,rB,rQ,rK,1,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-3-{'enPassant':('e3:e4','','','')}-3,yR,yN,yB,yK,yQ,yB,1,yR,3/3,yP,yP,1,yP,yP,yP,yP,yP,3/14/bR,bP,3,yP,5,gP,1,gR/bN,2,bP,5,yN,2,gP,1/bB,bP,10,gP,gB/bK,bP,bB,9,gP,gQ/bQ,bN,bP,7,gN,1,gP,gK/1,bP,8,gP,2,gB/2,bP,9,gP,1/bR,bP,2,rP,6,gN,gP,gR/6,rP,rB,rP,1,rP,3/3,rP,1,rP,1,rP,1,rP,4/3,rR,rN,1,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-0,1,1,1-1,1,1,1-0,1,0,0-1-3,yR,yN,1,yK,yQ,yB,1,yR,3/5,yP,1,yP,yP,1,yP,3/3,bB,yP,1,yP,1,yN,yP,4/bR,bP,6,yB,3,gP,gR/bN,2,bP,8,gP,1/1,bP,9,gP,1,gB/bK,bP,6,gN,1,gP,2,gQ/bQ,bN,1,bP,8,gP,gK/bB,2,bP,8,gP,gB/1,bP,7,rN,2,gP,gN/bR,bP,5,rP,2,rP,1,gP,gR/14/3,rP,rP,rP,rP,rB,rP,rP,4/3,rR,rN,rB,rQ,rK,1,rR,4",
+   "R-0,0,0,0-0,1,1,1-1,1,1,1-0,0,0,0-4-3,yR,yN,yB,yK,yQ,yB,1,yR,3/3,yP,yP,1,yP,yP,yP,yP,yP,3/10,yN,3/bR,bP,bN,2,yP,4,gQ,1,gP,gR/1,bP,10,gP,gN/bB,bP,9,gP,1,gB/bK,bP,10,gP,1/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,bP,10,gP,gN/bR,1,bP,9,gP,gR/10,rN,3/3,rP,rP,rP,rP,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,rR,4",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','c11:d11','h12:h11','l8:k8')}-3,yR,yN,yB,yK,yQ,yB,1,yR,3/3,yP,yP,yP,yP,1,yP,yP,yP,3/14/bR,2,bP,3,yP,2,yN,1,gP,gR/bN,bP,10,gP,gN/1,bP,10,gP,gB/bK,2,bP,6,gP,2,gQ/bQ,bP,bB,9,gP,gK/bB,bP,10,gP,gB/bN,bP,8,gP,3/bR,bP,9,gN,gP,gR/5,rN,2,rP,1,rP,3/3,rP,rP,rP,rP,rP,1,rP,4/3,rR,1,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','c10:d10','','l8:k8')}-3,yR,yN,yB,yK,1,yB,yN,yR,3/3,yP,yP,yP,yP,yP,1,yP,yP,3/14/bR,bP,6,yP,1,yQ,1,gP,gR/bN,2,bP,8,gP,1/bB,bP,10,gP,gB/bK,bP,7,gN,gP,2,gQ/bQ,1,bP,9,gP,gK/bB,1,bP,9,gP,gB/bN,bP,rQ,9,gP,gN/bR,1,bP,7,gP,2,gR/3,rN,1,rP,2,rN,5/3,rP,rP,1,rP,rP,rP,rP,rP,3/3,rR,1,rB,1,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,0,1-0,1,0,1-0,6,1,0-2-3,bB,yN,yB,1,yQ,1,yN,yR,3/3,yP,1,yK,yP,yP,yP,1,yP,3/7,gB,1,yP,4/bR,bP,3,yP,4,gP,2,gR/bN,1,bP,10,gN/1,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,7,yB,gP,2,gK/bB,bP,10,gP,1/bN,bP,10,gP,gN/bR,bP,3,rP,6,gP,gR/5,rN,1,rP,rP,5/3,rP,rP,1,rP,2,rP,rP,3/4,rR,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-0,1,0,1-1,0,0,1-0,0,0,0-2-{'enPassant':('i3:i4','c7:d7','','')}-3,yR,yN,yB,2,yB,yN,yR,3/3,yP,yP,yK,yQ,1,yP,1,yP,3/5,yP,yP,7/bR,bP,bN,4,yP,1,yP,2,gP,gR/1,bP,9,gQ,gP,gN/bB,1,bP,8,gP,1,gB/bK,bP,10,gP,1/bQ,2,bP,7,gP,1,gK/bB,bP,8,gP,3/bN,bP,8,gP,2,gN/2,bR,1,bP,3,rP,rP,rP,gB,gP,gR/4,rP,rP,4,rR,3/3,rP,2,rP,rP,6/3,rR,rN,rB,rQ,rK,rB,rN,4",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-{'enPassant':('','','i12:i11','')}-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,1,yP,yP,1,yP,yP,3/5,yP,8/bR,bP,bN,5,yP,3,gP,gR/1,bP,10,gP,gN/bB,bP,10,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,9,gN,gP,gB/bN,1,bP,7,gP,3/bR,bP,8,rP,1,gP,gR/8,rN,5/3,rP,rP,rP,rP,rP,rP,rP,4/3,rR,rN,rB,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-2-{'enPassant':('','c11:d11','','')}-3,yR,yN,yB,yK,yQ,yB,1,yR,3/3,yP,yP,yP,yP,yN,1,yP,yP,3/7,yP,gQ,5/bR,2,bP,4,yP,3,gP,gR/bN,2,bP,8,gP,gN/bB,bP,10,gP,gB/bK,1,bP,7,gP,3/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,bP,10,gP,gN/bR,bP,10,gP,gR/6,rP,1,rN,5/3,rP,rP,rP,rQ,rP,rP,rP,rP,3/3,rR,rN,rB,1,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,0,1-1,1,1,1-0,0,0,0-0-{'enPassant':('','','','l7:k7')}-4,yR,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,1,yP,yP,yP,yP,yP,3/14/bR,bP,1,yN,1,yP,6,gP,gR/bN,3,bP,7,gP,gN/bB,bP,10,gP,gB/bK,1,bP,9,gP,gQ/bQ,bP,8,gP,2,gK/bB,2,bP,7,gP,1,gB/bN,bP,8,gP,2,gN/bR,bP,4,rP,4,gP,1,gR/3,rN,3,rP,6/3,rP,rP,rP,rQ,1,rP,rP,rP,3/3,rR,1,rB,1,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-5,0,0,0-2-3,yR,yN,yB,yK,1,yB,yN,yR,3/3,yP,yP,1,yP,2,yP,yP,3/5,yP,1,yP,yP,5/bR,bP,bN,9,gP,gR/3,bP,5,yQ,2,gP,gN/bB,bP,8,gP,gQ,1,rB/bK,bP,9,gP,2/bQ,bP,10,gP,gK/bB,bP,9,gP,1,gB/bN,3,bP,7,gP,gN/bR,1,bP,4,rP,4,gP,gR/3,rN,2,rP,7/3,rP,rP,rP,2,rP,rP,rP,3/3,rR,2,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-5,0,0,0-3-3,yR,1,yB,yK,yQ,yB,1,yR,3/4,yP,yP,yP,yP,yP,yP,4/5,yN,8/bR,bP,1,yP,6,yP,gP,1,gR/bN,bP,9,yN,gP,1/bB,1,bP,9,gP,gB/bK,bP,8,gP,1,gN,1/bQ,bP,9,gP,gQ,gK/1,bP,10,gP,gB/4,bP,7,gP,1/bR,bP,1,bN,1,rP,5,gN,gP,gR/3,rN,3,rP,2,rP,3/3,rP,rP,1,rP,1,rP,rP,4/3,rR,1,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-0-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/4,yP,1,yP,yP,yP,yP,yP,3/5,yP,8/bR,bP,1,yP,8,gP,gR/1,bP,10,gP,gN/bB,bP,bN,9,gP,gB/bK,1,bP,8,gP,1,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,bP,10,gP,gN/bR,bP,2,rP,5,gP,2,gR/8,rN,5/3,rP,1,rP,rP,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,1,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-{'enPassant':('','c9:d9','','')}-3,yR,yN,1,yK,yQ,yB,yN,yR,3/3,yP,1,yP,yP,yP,yP,yP,4/4,yP,4,gQ,yP,3/bR,bP,yB,9,gP,gR/bN,bP,10,gP,gN/bB,2,bP,6,gP,2,gB/bK,bP,10,gP,1/bQ,bP,10,gP,gK/bB,bP,bN,9,gP,gB/1,bP,10,gP,gN/bR,1,bP,8,gP,1,gR/6,rP,7/3,rP,rP,rP,1,rP,rP,rP,rP,3/3,rR,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,1,0-3-3,yR,yN,1,yK,yQ,yB,yN,yR,3/4,yP,yP,1,yP,yP,yP,yP,3/3,yP,rQ,1,yP,7/bR,bP,10,gP,gR/3,bP,bN,3,gB,1,gP,2,gN/bB,bP,10,gP,1/bK,bP,11,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/bN,1,bP,9,gP,gN/bR,bP,10,gP,gR/3,rP,1,rP,yB,7/4,rP,1,rP,rP,rP,rP,rP,3/3,rR,rN,rB,1,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,0,0-1,0,1,1-0,0,0,0-1-{'enPassant':('','','e12:e11','')}-4,yN,yB,yK,yQ,1,yN,yR,3/3,yR,1,yP,yP,1,yP,yP,yP,3/3,yP,2,yB,gB,6/bR,bP,2,yP,2,yP,4,gP,gR/1,bP,10,gP,1/bB,bP,2,rB,6,gN,gP,gB/bK,bP,3,bN,6,gP,gQ/bQ,bP,9,gP,1,gK/bB,bP,10,gP,1/bN,bP,10,gP,gN/1,bR,bP,5,rP,1,gP,1,gR,1/3,rP,5,rP,4/4,rP,rP,rP,rP,2,rP,3/3,rR,rN,rB,rQ,rK,1,rN,rR,3",
+   "R-0,0,0,0-0,1,1,1-1,1,1,1-1,0,0,0-0-3,yR,yN,yB,yK,yQ,1,yN,yR,3/3,yP,1,yP,yP,1,yP,1,yP,3/4,yP,9/bR,bP,5,yP,2,gP,2,gR/1,bP,7,yP,2,gP,gN/bB,1,bN,1,bP,7,gP,gB/bK,bP,4,yB,4,gB,gP,gQ/bQ,bP,7,gP,3,gK/bB,3,bP,6,rP,gP,1/bN,1,bP,10,gN/bR,bP,7,rP,1,gP,1,gR/5,rN,4,rR,3/3,rP,rP,rP,rP,rP,rP,5/3,rR,1,rB,rQ,rK,rB,rN,4",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-{'enPassant':('','','h12:h11','')}-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,yP,yP,1,yP,1,yP,3/9,yP,4/bR,bP,5,yP,4,gP,gR/bN,bP,10,gP,gN/bB,bP,10,gP,gB/bK,bP,bB,9,gP,gQ/bQ,1,bP,9,gP,gK/1,bP,10,gP,1/bN,bP,8,gP,1,gB,gN/bR,bP,8,rP,1,gP,gR/4,rP,9/3,rP,1,rP,rP,rP,rP,rP,4/3,rR,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,0,0,0-1-3,yR,1,yB,yK,yQ,yB,yN,yR,3/3,yP,yP,yP,1,yP,yP,yP,4/5,yN,yP,7/bR,bP,8,yP,1,gP,gR/bN,bP,9,gP,1,gN/bB,2,bP,8,gP,gB/bK,bP,10,gP,gQ/bQ,bP,10,gP,gK/bB,bP,10,gP,gB/3,bP,8,gP,gN/bR,bP,bN,5,rP,3,gP,gR/9,rP,4/3,rP,rP,rP,rP,rP,2,rP,3/3,rR,rN,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,1-0,1,0,1-2-{'enPassant':('f3:f4','','','')}-3,yR,yN,yB,yK,yQ,1,yN,yR,3/3,yP,bB,yP,gB,yP,yP,1,yP,3/9,yP,4/bR,bP,9,yB,gP,gR/bN,2,bP,8,gP,1/1,bP,9,gN,gP,gB/bK,bP,10,gP,1/bQ,bP,9,gP,1,gK/bB,bP,10,gP,1/bN,3,bP,7,gP,gN/bR,bP,2,rP,rP,3,gQ,2,gP,gR/3,rN,10/3,rP,2,rP,rP,rP,rP,rP,3/3,rR,1,rB,rQ,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,1,1,1-1,1,1,0-0,1,0,0-2-3,yR,yN,yB,yK,yQ,yB,yN,yR,3/3,yP,1,yP,yP,yP,1,yP,yP,3/4,yP,9/bR,bP,7,gP,3,gR/bN,bP,6,yP,3,gP,gN/bB,1,bP,9,gP,gB/bK,bP,10,gP,gQ/1,bP,10,gP,gK/bB,1,bP,9,gP,gB/bN,bP,9,gP,1,gN/bR,2,bQ,bP,7,gP,gR/4,rQ,rP,2,rP,1,rP,3/4,rP,1,rP,rP,1,rP,4/3,rR,rN,rB,1,rK,rB,rN,rR,3",
+   "R-0,0,0,0-1,0,0,0-1,0,0,1-0,1,0,0-0-{'enPassant':('','','','l7:k7')}-3,yR,yN,1,yK,yQ,yB,yN,yR,3/3,yP,1,yP,yP,2,yP,yP,3/4,yP,3,yP,5/bR,bP,5,yP,1,gP,3,gR/bN,yB,1,bP,8,gP,gN/bB,bP,10,gP,gB/1,bP,10,gP,gQ/bK,bP,8,gP,2,gK/bB,3,bP,6,gN,gP,gB/1,bP,10,gP,1/bR,bP,bN,6,rP,gP,1,gR,1/8,rP,1,rP,3/3,rP,rP,bQ,rP,rP,1,rB,4/3,rR,rN,rB,rQ,rK,1,rN,rR,3"
+  ]
+ },
+ "versions": [
+  {
+   "tag": "v1",
+   "date": "31.07.2026",
+   "teams": {
+    "gain": 50.42,
+    "err": 6.41,
+    "instrument": "nodes",
+    "what": "killer moves",
+    "depth": 5.22,
+    "nps": 1497144
+   }
+  },
+  {
+   "tag": "v2",
+   "date": "31.07.2026",
+   "teams": {
+    "gain": 35.07,
+    "err": 6.51,
+    "instrument": "nodes",
+    "what": "late move reductions",
+    "depth": 6.83,
+    "nps": 1413944
+   }
+  },
+  {
+   "tag": "v3",
+   "date": "31.07.2026",
+   "teams": {
+    "gain": 42.88,
+    "err": 6.5,
+    "instrument": "time",
+    "what": "lazy evaluation",
+    "depth": 7.17,
+    "nps": 2106420
+   }
+  },
+  {
+   "tag": "v4",
+   "date": "31.07.2026",
+   "teams": {
+    "gain": 36.09,
+    "err": 6.69,
+    "instrument": "nodes",
+    "what": "late move pruning",
+    "depth": 7.78,
+    "nps": 1788938
+   }
+  },
+  {
+   "tag": "v5",
+   "date": "31.07.2026",
+   "teams": {
+    "gain": 106.78,
+    "err": 6.88,
+    "instrument": "nodes",
+    "what": "quiescence check evasions",
+    "depth": 7.58,
+    "nps": 1625683
+   }
+  },
+  {
+   "tag": "v6",
+   "date": "02.08.2026",
+   "teams": {
+    "gain": 76.79,
+    "err": 6.87,
+    "instrument": "time",
+    "what": "first neural net (net v4)",
+    "depth": 6.75,
+    "nps": 1001241
+   }
+  },
+  {
+   "tag": "v7",
+   "date": "02.08.2026",
+   "teams": {
+    "gain": 71.15,
+    "err": 6.57,
+    "instrument": "time",
+    "what": "faster net updates (+63.37) and net v5 (+7.78)",
+    "depth": 7.55,
+    "nps": 2280252
+   }
+  },
+  {
+   "tag": "v8",
+   "date": "25.08.2026",
+   "ffa": {
+    "gain": 101.67,
+    "err": 5.58,
+    "instrument": "time",
+    "what": "FFA search and net-ffa1, against the hand evaluation",
+    "depth": 4.85,
+    "nps": 2794815
+   },
+   "teams": {
+    "gain": 33.57,
+    "err": 6.46,
+    "instrument": "time",
+    "what": "no losing captures in quiescence (+23.09), faster quiescence (+10.48)",
+    "depth": 7.83,
+    "nps": 2325460
+   }
+  },
+  {
+   "tag": "v9",
+   "date": "05.11.2026",
+   "teams": {
+    "gain": 300.58,
+    "err": 9.39,
+    "instrument": "time",
+    "what": "reverse futility, null move, SEE fix, faster core",
+    "depth": 10.1,
+    "nps": 3069716
+   },
+   "ffa": {
+    "gain": 167.98,
+    "err": 5.35,
+    "instrument": "time",
+    "what": "late move pruning and reductions, faster core",
+    "depth": 8.25,
+    "nps": 3229714
+   }
+  },
+  {
+   "tag": "v10",
+   "date": "17.12.2026",
+   "teams": {
+    "gain": 67.65,
+    "err": 6.4,
+    "instrument": "time",
+    "what": "better use of the thinking time",
+    "depth": 10.72,
+    "nps": 3244055
+   },
+   "ffa": {
+    "gain": 42.47,
+    "err": 5.11,
+    "instrument": "time",
+    "what": "better use of the thinking time",
+    "depth": 8.25,
+    "nps": 3270960
+   }
+  },
+  {
+   "tag": "v11",
+   "date": "22.12.2026",
+   "teams": {
+    "gain": 16.75,
+    "err": 7.65,
+    "instrument": "time",
+    "what": "bug fixes and faster core",
+    "depth": 11.15,
+    "nps": 4638918
+   },
+   "ffa": {
+    "gain": 166.33,
+    "err": 5.82,
+    "instrument": "time",
+    "what": "plays for points, net-ffa3",
+    "depth": 8.25,
+    "nps": 5153996
+   }
+  }
+ ]
+}
