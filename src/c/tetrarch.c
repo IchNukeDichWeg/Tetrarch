@@ -4832,7 +4832,12 @@ static const int32_t ffa_rank_cp[7] = {
 };
 
 #define FFA_CLAIM_LEAD (FFA_ELIM_POINTS + 1)
-#define FFA_DRAW_POINTS 10
+/* What a draw pays each live seat, by how many there are: game.DRAW_POINTS. */
+static const int ffa_draw_pay[5] = {0, 0, 10, 14, 15};
+int tt_ffa_draw_points(int seats)
+{
+    return seats >= 0 && seats <= 4 ? ffa_draw_pay[seats] : 0;
+}
 
 /* Half-wins of `root` on points, each live seat but `unpaid` first given
  * `bonus`. */
@@ -4967,17 +4972,18 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
      * at the start, so returning zero here would read as an enormous win and
      * the engine would chase repetitions instead of avoiding them.
      *
-     * FFARepPoints reads it off the points, after the +10 to each live seat,
+     * FFARepPoints reads it off the points, after the payment to each live seat,
      * which can lift a live seat over one that is out. Never a mate score,
      * because the game ends on the third occurrence and this is the second.
      * Only with a net, whose scale the table is in.
      *
      * With the toggle off or no net, the static evaluation stands in for it.
-     * The +10 is not applied there: the evaluation reads point DIFFERENCES
+     * The payment is not applied there: the evaluation reads point DIFFERENCES
      * only, and a payment every live seat receives moves none of them. */
     if (use_repetitions && is_repetition(b, ply))
         return use_ffa_rep_points && nn_loaded
-             ? ffa_rank_cp[ffa_half_wins(b, root, FFA_DRAW_POINTS, -1)]
+             ? ffa_rank_cp[ffa_half_wins(b, root,
+                                         ffa_draw_pay[ffa_alive_count(b)], -1)]
              : eval_for(b, root);
     rep_keys[rep_root + ply] = b->key;
 

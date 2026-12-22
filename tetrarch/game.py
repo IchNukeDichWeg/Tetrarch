@@ -21,9 +21,10 @@ from .board import (
 )
 from . import movegen as gen
 
-#: A draw pays every seat still in the game +10 (§8.2): threefold repetition,
-#: insufficient material, or fifty moves. Teams draws pay nothing.
-DRAW_POINTS = 10
+#: What a draw pays each seat still in the game, by how many there are (§8.2):
+#: 20 * (n - 1) / n, rounded up. The same for threefold repetition and fifty
+#: moves. Teams draws pay nothing. The C core has a copy, ffa_draw_pay.
+DRAW_POINTS = {4: 15, 3: 14, 2: 10}
 
 #: The fifty-move count runs for each seat still in the game (§10.1), so the
 #: limit is 200, 150 or 100 plies.
@@ -252,14 +253,15 @@ def play_token(board, token):
 
 
 def award_draw(board):
-    """+10 to every seat still in the game (§8.2). FFA only; Teams draws pay
-    nothing. finish() decides what counts as one."""
+    """DRAW_POINTS to every seat still in the game (§8.2). FFA only; Teams draws
+    pay nothing. finish() decides what counts as one."""
     if board.mode == MODE_TEAMS:
         return
     board.points = list(board.points)
+    paid = DRAW_POINTS.get(sum(board.alive), 0)
     for seat in range(4):
         if board.alive[seat]:
-            board.points[seat] += DRAW_POINTS
+            board.points[seat] += paid
 
 
 def ffa_score(board, seat):

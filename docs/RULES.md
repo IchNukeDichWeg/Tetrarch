@@ -643,7 +643,7 @@ and the king/spare-king values.
 | Checkmating an opponent | **+20** to the player whose move gave the mate, whichever piece gives the check |
 | Being stalemated (stalemating oneself) | **+20** to the **stalemated** player |
 | Stalemating a dead-king-walking (§9.2) | **+10** to *each* remaining active player |
-| Draw -- threefold repetition, insufficient material, or 50-move | **+10** to each active player |
+| Draw -- threefold repetition or 50-move | To each player still in the game: **+15** with four of them, **+14** with three, **+10** with two |
 
 [cc-terms]: "By checkmating an opponent (+20). By stalemating oneself (+20). By
 stalemating an opponent (+10 for each player still in the game)". [cc-help] resolves
@@ -651,6 +651,9 @@ the apparent contradiction between rows 2 and 3: for a resigned/timed-out player
 "Checkmating a king yields 20 points" and "stalemating it awards 10 points to each
 remaining active player." So the +20 goes to a *live* player who stalemates himself;
 the +10-each applies to stalemating a zombie king, where no one individual earns it.
+
+> The draw payment is 20 * (n - 1) / n for n players, rounded up. `game.award_draw` pays
+> it, and the search reads the same table. Until after v11 every draw paid +10 to each.
 
 [wb-var] adds that checkmate is **+40** when the promotion setting is *not* "1pt Q".
 Standard chess.com FFA uses 1-point queens, so **+20** is the standard value. The
@@ -726,7 +729,7 @@ Parsed and preserved; not implemented.
 
 ### 10.1 Fifty-move rule
 
-**[C]** A 50-move-rule draw exists and awards +10 to each active player [cc-terms].
+**[C]** A 50-move-rule draw exists and pays each player still in the game (§8.2).
 FEN4 carries a **single global** half-move counter, reset on any capture of a live
 piece, any pawn advance and any elimination. [fen4] calls the field "ply since last pawn
 move or capture"; [athena] calls it `fifty_move_clock` and increments it once per ply.
@@ -746,7 +749,7 @@ is outside these rules, see §9.2; `pgn4.replay` leaves the count alone there.)
 
 ### 10.2 Threefold repetition
 
-**[C]** Exists, awards +10 to each active player [cc-terms].
+**[C]** Exists, and pays each player still in the game (§8.2).
 
 > **ASSUMPTION:** a position repeats when the full Zobrist key matches -- piece
 > placement, side to move, all four castling-right pairs, all four en-passant entries,

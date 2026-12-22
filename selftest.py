@@ -2306,13 +2306,21 @@ def test_ffa_elimination():
     check("an empty alive mask reports no winner rather than raising",
           ended is not None and ended["seat"] is None, "%r" % (ended,))
 
-    # A draw pays every live seat +10 (8.2); Teams draws pay nothing.
-    b = start_board("classic", MODE_FFA)
-    b.alive[GREEN] = False
-    game.award_draw(b)
-    check("a draw pays each live seat +%d" % game.DRAW_POINTS,
-          list(b.points) == [game.DRAW_POINTS] * 3 + [0],
-          "%r" % (list(b.points),))
+    # A draw pays every live seat by how many are left (8.2); Teams draws pay
+    # nothing.
+    paid = []
+    for out in ((), (GREEN,), (GREEN, BLUE)):
+        b = start_board("classic", MODE_FFA)
+        for seat in out:
+            b.alive[seat] = False
+        game.award_draw(b)
+        paid.append(list(b.points))
+    check("a draw pays each live seat 15, 14 or 10",
+          paid == [[15] * 4, [14, 14, 14, 0], [10, 0, 10, 0]], repr(paid))
+    if HAVE_C:
+        check("the C core pays the same for a draw",
+              [core.ffa_draw_points(n) for n in range(5)]
+              == [game.DRAW_POINTS.get(n, 0) for n in range(5)])
     b = start_board("classic")
     game.award_draw(b)
     check("a Teams draw pays nothing", list(b.points) == [0, 0, 0, 0])
@@ -2359,7 +2367,7 @@ def test_game_endings():
                 b.make(m)
         return b, keys
 
-    for mode, paid in ((MODE_TEAMS, 0), (MODE_FFA, game.DRAW_POINTS)):
+    for mode, paid in ((MODE_TEAMS, 0), (MODE_FFA, game.DRAW_POINTS[4])):
         b, keys = shuffled(mode, 1)
         once = game.finish(b, keys)
         b, keys = shuffled(mode, 2)
@@ -2600,7 +2608,7 @@ def test_ffa_points_toggles(workers):
           "%+d, oracle %+d" % (score, want))
 
     # A repetition by the standing: the same cycle, three standings. Red is
-    # the root, every seat is alive, so the +10 moves nobody.
+    # the root, every seat is alive, so the +15 moves nobody.
     from tetrarch import nnue
     core.load_net(nnue.Net.load(_probe_net()))
     try:
@@ -2633,8 +2641,34 @@ def test_ffa_points_toggles(workers):
                 core.clear_hash()
                 row.append(core.search(b, 1, repetitions=keys).score)
             got.append(row)
+
+        # With a seat out the payment decides. Yellow is out on 18 or 19 and
+        # Green has 5: the 14 for three seats lift Green over 18, not over 19.
+        paid = []
+        for dead in (18, 19):
+            b = start_board("classic", MODE_FFA)
+            b.alive[YELLOW] = False
+            b.points = [0, 0, dead, 5]
+            b.recompute_key()
+            keys, out = [], []
+            for step in range(5):
+                legal = fast.gen_legal(b)
+                if step < 3:
+                    m = next(x for x in legal
+                             if PC_TYPE[b.sq[mv_from(x)]] == KNIGHT)
+                    out.append(m)
+                else:
+                    back = out[step - 3]
+                    m = next(x for x in legal if mv_from(x) == mv_to(back)
+                             and mv_to(x) == mv_from(back))
+                keys.append(b.key)
+                b.make(m)
+            core.clear_hash()
+            paid.append(core.search(b, 1, repetitions=keys).score)
     finally:
         core.unload_net()
+    check("the search pays three seats 14 for a repetition",
+          paid[0] == 2500 > paid[1], "%r" % (paid,))
     # Depth 1 takes the best of Green's moves, so a repetition worth +2500
     # must be taken and one worth -2500 must not be.
     check("a leader takes the repetition and a trailer does not",
@@ -6657,7 +6691,7 @@ def test_protocol_contracts():
                 "fen4": st["fen4"], "keys": st["keys"], "mode": "ffa",
                 "move": mv}).get_json()
         check("the play page ends a game on a threefold repetition",
-              len(sent) == 16 and st["points"] == [10] * 4
+              len(sent) == 16 and st["points"] == [15] * 4
               and not st["legal"] and "threefold" in st["result"],
               "%d plies, %r" % (len(sent), st.get("result")))
         # With a promoted queen on the board, which FEN4 writes as a queen.

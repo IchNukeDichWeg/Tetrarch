@@ -317,6 +317,7 @@ def _declare(lib):
                               ctypes.POINTER(ctypes.c_uint32),
                               ctypes.POINTER(ctypes.c_uint64)]
     for name in ("tt_ffa_capture_points", "tt_ffa_elim_points",
+                 "tt_ffa_draw_points",
                  "tt_get_ffa_tt"):
         getattr(lib, name).restype = ctypes.c_int
     lib.tt_set_ffa_tt.argtypes = [ctypes.c_int]
@@ -770,6 +771,11 @@ def set_ffa_tt(on):
 
 def ffa_tt_enabled():
     return bool(load().tt_get_ffa_tt())
+
+
+def ffa_draw_points(seats):
+    """The C core's copy of game.DRAW_POINTS, 0 where nothing is paid."""
+    return int(load().tt_ffa_draw_points(seats))
 
 
 def ffa_elim_points():
