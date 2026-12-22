@@ -4851,8 +4851,8 @@ def test_match_log_header():
               "2 complete rotations" in run.stdout, run.stdout[-200:])
         run = pooled(one, tranche(part, 200, net_a="/x/nets/a.nnue"))
         check("the same net under another path is pooled",
-              run.returncode == 0 and "4 complete rotations" in run.stdout,
-              run.stderr[-90:])
+              run.returncode == 0 and "4 complete rotations" in run.stdout
+              and "only the file names" in run.stderr, run.stderr[-90:])
         digest = [tranche(part, seed, net_a_sha256=sha, net_b_sha256=None)
                   for seed, sha in ((100, "1" * 64), (200, "2" * 64))]
         check("two nets under one name are not",

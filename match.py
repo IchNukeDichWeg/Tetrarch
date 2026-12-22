@@ -1087,9 +1087,17 @@ def main():
             if h.get("book_sha256"):
                 h.pop("setup", None)
                 h.pop("opening_plies", None)
-        whole = all("net_a_sha256" in h for h in headers)
-        for h in headers:
-            for side in ("net_a", "net_b"):
+        whole = all(h.get(side + "_sha256") for h in headers
+                    for side in ("net_a", "net_b")
+                    if h.get(side) not in (None, "none"))
+        for side in ("net_a", "net_b"):
+            paths = {h[side] for h in headers if h.get(side)}
+            if len(paths) > 1 and not whole:
+                print("warning: %s names %s by different paths and not all "
+                      "have a sha256, so only the file names are compared: %s"
+                      % (args.summarise, side, ", ".join(sorted(paths))),
+                      file=sys.stderr)
+            for h in headers:
                 if h.get(side):
                     h[side] = os.path.basename(h[side]) + (
                         " " + str(h[side + "_sha256"])[:12] if whole else "")
