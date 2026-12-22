@@ -867,6 +867,9 @@ def available():
         return False
 
 
+_OFF_BOARD = int.from_bytes(bytes(0 if v else NPIECE for v in B.VALID), 'little')
+
+
 def to_c(b):
     """Convert a Python Board into the C representation."""
     cb = TtBoard()
@@ -880,7 +883,9 @@ def to_c(b):
     # per call against 9.0 us (10.4x), best of 7 interleaved runs of 20,000
     # calls, M-series Mac. `b.sq` is a bytearray, which memmove will not take
     # as a source, so it is copied to bytes first -- still far cheaper.
-    ctypes.memmove(cb.sq, bytes(b.sq), NSQ)
+    # Off-board squares carry a sentinel for C's ray walks; they are 0 in b.sq.
+    ctypes.memmove(cb.sq, (int.from_bytes(b.sq, 'little') | _OFF_BOARD)
+                   .to_bytes(NSQ, 'little'), NSQ)
     for c in range(4):
         cb.alive[c] = 1 if b.alive[c] else 0
         cb.ck[c] = 1 if b.ck[c] else 0

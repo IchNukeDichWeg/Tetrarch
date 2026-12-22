@@ -3201,6 +3201,58 @@ def test_split_generator():
           % (bad, seen, special))
 
 
+def test_off_board_marker():
+    section("a board without its off-board marker stops the engine")
+    if not HAVE_C:
+        return
+    import subprocess
+    # In a subprocess: the guard calls abort().
+    code = ("import ctypes, sys\n"
+            "from tetrarch import core\n"
+            "from tetrarch.board import start_board\n"
+            "cb = core.to_c(start_board())\n"
+            "if sys.argv[1] == 'broken': cb.sq[0] = 0\n"
+            "print(core.load().tt_perft(ctypes.byref(cb), 2))\n")
+    root = os.path.dirname(os.path.abspath(__file__))
+    ok, broken = (subprocess.run([sys.executable, "-c", code, arg], cwd=root,
+                                 capture_output=True, text=True)
+                  for arg in ("intact", "broken"))
+    check("core.to_c writes the marker",
+          ok.returncode == 0 and ok.stdout.strip() == "399",
+          "exit %s, perft 2 = %s" % (ok.returncode, ok.stdout.strip()))
+    check("a missing marker aborts and says why",
+          broken.returncode != 0 and "off-board marker" in broken.stderr,
+          "exit %s: %s" % (broken.returncode, broken.stderr.strip()[-90:]))
+    # A malformed FEN can name an off-board en-passant target or victim. Offer
+    # each one where a pawn of the side to move would take it.
+    rng, bad, tried = random.Random(9), 0, [0, 0]
+    off = [s for s in range(NSQ) if not VALID[s]]
+    for _ in range(3000):
+        b = random_position(rng)
+        pawns = [s for s in SQUARES
+                 if b.sq[s] and PC_TYPE[b.sq[s]] == PAWN]
+        near = [s + d for s in pawns if PC_COLOR[b.sq[s]] == b.turn
+                for d in (-17, -15, 15, 17) if 0 <= s + d < NSQ]
+        theirs = [s for s in pawns if PC_COLOR[b.sq[s]] != b.turn
+                  and PC_COLOR[b.sq[s]] < 4]
+        for kind, targets in enumerate(([t for t in near if not VALID[t]],
+                                        [t for t in near if VALID[t]])):
+            if not targets or (kind == 0 and not theirs):
+                continue
+            b.ep = [None] * 4
+            if kind == 0:
+                victim = rng.choice(theirs)
+                b.ep[PC_COLOR[b.sq[victim]]] = (rng.choice(targets), victim)
+            else:
+                b.ep = [(rng.choice(targets), rng.choice(off))] * 4
+            tried[kind] += 1
+            bad += sorted(core.gen_pseudo(b)) != sorted(fast.gen_pseudo(b))
+    check("off-board en-passant squares are ignored, as in Python",
+          bad == 0 and min(tried) > 100,
+          "%d boards differ, %d with the target off the board and %d with "
+          "the victim" % (bad, tried[0], tried[1]))
+
+
 def test_nnue():
     section("NNUE features and net format (Phase 4)")
     from tetrarch import nnue
@@ -5547,6 +5599,7 @@ def main():
     run(test_see)
     run(test_book)
     run(test_split_generator)
+    run(test_off_board_marker)
     run(test_nnue)
     run(test_pgn4_named_start)
     run(test_resume)

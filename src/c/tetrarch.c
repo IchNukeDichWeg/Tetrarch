@@ -21,6 +21,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -236,8 +237,12 @@ static inline __attribute__((unused)) int hostile(const TtBoard *b,
 #define AC_PAWN   4
 #define AC_ORTHO  8              /* rook, queen, promoted queen */
 #define AC_DIAG   16             /* bishop, queen, promoted queen */
-static uint8_t att_class[NPIECE];
-static uint8_t att_cbit[NPIECE];
+/* Off-board squares of TtBoard.sq hold OFF: not empty, no class, no colour. A
+ * ray walk then stops on `sq[t] != 0` alone, with one load a step. Set by
+ * core.to_c; nothing in C writes an off-board square. */
+#define OFF NPIECE
+static uint8_t att_class[NPIECE + 1];
+static uint8_t att_cbit[NPIECE + 1];
 static uint8_t att_dir_class[8];  /* AC_ORTHO or AC_DIAG for queen_dirs[i] */
 static uint8_t see_pawn_slot[8];  /* j with diag[j] == -queen_dirs[i], else 4 */
 /* The on-board knight jumps from each square, in knight_deltas order. The
@@ -261,6 +266,7 @@ static void build_attack_tables(void)
         att_cbit[p] = (uint8_t)(1u << P.pc_color[p]);
     }
     att_class[0] = att_cbit[0] = 0;
+    att_class[OFF] = att_cbit[OFF] = 0;
     for (i = 0; i < 8; i++) {
         int d = P.queen_dirs[i], j, diag = 0;
         for (j = 0; j < 4; j++) if (P.diag[j] == d) diag = 1;
@@ -318,7 +324,6 @@ int tt_is_attacked(const TtBoard *b, int sq, int me)
         int d = P.queen_dirs[i], t = (sq + d) & 255;
         unsigned want = att_dir_class[i];
         uint8_t p;
-        if (!P.valid[t]) continue;
         p = b->sq[t];
         if (p) {
             if (att_cbit[p] & hm) {
@@ -331,13 +336,8 @@ int tt_is_attacked(const TtBoard *b, int sq, int me)
             }
             continue;
         }
-        for (t = (t + d) & 255; P.valid[t]; t = (t + d) & 255) {
-            p = b->sq[t];
-            if (p) {
-                if ((att_class[p] & want) && (att_cbit[p] & hm)) return 1;
-                break;
-            }
-        }
+        do t = (t + d) & 255; while (!(p = b->sq[t]));
+        if ((att_class[p] & want) && (att_cbit[p] & hm)) return 1;
     }
     return 0;
 }
@@ -433,7 +433,9 @@ static int ep_offers(const TtBoard *b, int me, int *targets, int *victims)
         target = b->ep_target[owner];
         victim_sq = b->ep_victim[owner];
         victim = b->sq[victim_sq];
-        if (!victim || P.pc_type[victim] != PAWN) continue;
+        /* A malformed FEN can put either square off the board. */
+        if (!victim || victim == OFF || b->sq[target] == OFF) continue;
+        if (P.pc_type[victim] != PAWN) continue;
         /* The pawn on the victim square has to be the owner's own. An offer
          * only dies when its owner moves again or when the offer is taken, so
          * a normal capture of the double-pushed pawn leaves the offer standing
@@ -578,7 +580,7 @@ static inline __attribute__((always_inline)) int gen_core(
         switch (P.pc_type[b->sq[sq]]) {
         case PAWN: {
             int to = (sq + push) & 255;
-            if (P.valid[to] && !b->sq[to]) {
+            if (!b->sq[to]) {
                 if (pcoord[to] == promo_coord) {
                     for (j = 0; j < nchoice; j++)
                         EMIT(MK_MOVE(sq, to, F_NORMAL, choices[j]), how == GEN_LIST);
@@ -589,14 +591,13 @@ static inline __attribute__((always_inline)) int gen_core(
                  * equals: the old `base &&` test folded into the compare. */
                 if (pcoord[sq] == dbl) {
                     int to2 = (sq + 2 * push) & 255;
-                    if (P.valid[to2] && !b->sq[to2])
+                    if (!b->sq[to2])
                         EMIT(MK_MOVE(sq, to2, F_DOUBLE, 0), 0);
                 }
             }
             for (i = 0; i < 2; i++) {
                 int flag = F_NORMAL, is_offer = 0;
                 to = (sq + takes[i]) & 255;
-                if (!P.valid[to]) continue;
                 for (j = 0; j < n_offers; j++)
                     if (ep_target[j] == to) { is_offer = 1; break; }
                 if (is_offer) {
@@ -639,15 +640,12 @@ static inline __attribute__((always_inline)) int gen_core(
         for (i = 0; i < nd; i++) {
             int d = deltas[i];
             int to = (sq + d) & 255;
-            while (P.valid[to]) {
-                uint8_t target = b->sq[to];
-                if (target) {
-                    if (att_cbit[target] & em) EMIT(MK_MOVE(sq, to, F_NORMAL, 0), 1);
-                    break;
-                }
+            uint8_t target;
+            while (!(target = b->sq[to])) {
                 EMIT(MK_MOVE(sq, to, F_NORMAL, 0), 0);
                 to = (to + d) & 255;
             }
+            if (att_cbit[target] & em) EMIT(MK_MOVE(sq, to, F_NORMAL, 0), 1);
         }
     }
 
@@ -1150,24 +1148,17 @@ static int compute_pins(const TtBoard *b, int me, int king, Pin *pins)
         int d = P.queen_dirs[i];
         unsigned want = att_dir_class[i];
         int t = (king + d) & 255, own = -1;
-        while (P.valid[t]) {
-            uint8_t p = b->sq[t];
-            if (p) {
-                if (own < 0) {
-                    /* A teammate's piece shields the king too, but this seat
-                     * cannot move it, so nothing behind it is pinned for us. */
-                    if (P.pc_color[p] != me) break;
-                    own = t;
-                } else {
-                    if ((att_class[p] & want) && (att_cbit[p] & hm)) {
-                        pins[n].sq = (int16_t)own;
-                        pins[n].dir = (int16_t)d;
-                        n++;
-                    }
-                    break;
-                }
-            }
-            t = (t + d) & 255;
+        uint8_t p;
+        while (!(p = b->sq[t])) t = (t + d) & 255;
+        /* A teammate's piece shields the king too, but this seat cannot move
+         * it, so nothing behind it is pinned for us. */
+        if (!(att_cbit[p] & (1u << me))) continue;
+        own = t;
+        do t = (t + d) & 255; while (!(p = b->sq[t]));
+        if ((att_class[p] & want) && (att_cbit[p] & hm)) {
+            pins[n].sq = (int16_t)own;
+            pins[n].dir = (int16_t)d;
+            n++;
         }
     }
     return n;
@@ -1252,7 +1243,6 @@ static void compute_evasions(const TtBoard *b, int me, int king, uint64_t ev[4])
         int d = P.queen_dirs[i], t = (king + d) & 255;
         unsigned want = att_dir_class[i];
         uint8_t p;
-        if (!P.valid[t]) continue;
         p = b->sq[t];
         if (p) {
             if (att_cbit[p] & hm) {
@@ -1403,9 +1393,10 @@ static inline void see_front(const TtBoard *b, SeeState *s, int i, int start,
     int d = P.queen_dirs[i], t = (start + d) & 255;
     s->fr[i] = -1;
     s->fr_tm[i] = 0;
-    for (; P.valid[t]; t = (t + d) & 255) {
+    for (;; t = (t + d) & 255) {
         uint8_t p = b->sq[t];
         if (!p || t == frm) continue;
+        if (p == OFF) return;
         s->fr[i] = (int16_t)t;
         if (att_class[p] & att_dir_class[i]) {
             s->fr_tm[i] = (uint8_t)see_team(P.pc_color[p]);
@@ -1656,8 +1647,21 @@ static uint64_t perft_inner(TtBoard *b, int depth)
     return total;
 }
 
+/* A board that core.to_c did not build has no OFF marker, and every ray walk
+ * then runs off the board: wrong moves and no message (perft 2 reads 8,042 for
+ * 399). Square 0 is off the board. abort() because match.py drops stderr, so
+ * only a dead engine is noticed. */
+static void need_marker(const TtBoard *b)
+{
+    if (b->sq[0] == OFF) return;
+    fprintf(stderr, "tetrarch: board without its off-board marker, "
+                    "build it with core.to_c\n");
+    abort();
+}
+
 uint64_t tt_perft(TtBoard *b, int depth)
 {
+    need_marker(b);
     if (depth < 0 || depth >= MAX_DEPTH) return 0;
     return perft_inner(b, depth);
 }
@@ -4877,6 +4881,7 @@ void tt_search(TtBoard *b, int depth, uint64_t node_limit, TtResult *out)
     uint64_t evade[4];
     int n, i, legal = 0, done = 0, me = b->turn, king0, npins, in_chk;
 
+    need_marker(b);
     search_nodes = 0;
     search_makes = 0;
     search_evals = 0;
