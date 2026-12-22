@@ -244,6 +244,9 @@ def _declare(lib):
     lib.tt_result_size.restype = ctypes.c_int
     lib.tt_search.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int,
                               ctypes.c_uint64, ctypes.POINTER(TtResult)]
+    lib.tt_search_only.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int,
+                                   ctypes.c_uint64, ctypes.c_uint32,
+                                   ctypes.POINTER(TtResult)]
     lib.tt_nnue_dims.argtypes = [ctypes.POINTER(ctypes.c_int32)]
     lib.tt_load_net.restype = ctypes.c_int
     lib.tt_load_net.argtypes = [ctypes.POINTER(TtNetView)]
@@ -1035,6 +1038,15 @@ class Root:
         self.lib.tt_set_root_hint(hint)
         out = TtResult()
         self.lib.tt_search(self._ref, depth, node_limit, ctypes.byref(out))
+        return out
+
+    def search_only(self, move, depth, node_limit=0):
+        """FFA: this seat's score of one legal move of its own. For MultiPV."""
+        self.lib.tt_set_rep_history(self.reps, self.n_reps)
+        self.lib.tt_set_root_hint(0)
+        out = TtResult()
+        self.lib.tt_search_only(self._ref, depth, node_limit, move,
+                                ctypes.byref(out))
         return out
 
 

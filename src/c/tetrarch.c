@@ -5442,6 +5442,11 @@ typedef struct {
 
 int tt_result_size(void) { return (int)sizeof(TtResult); }
 
+/* The one root move an FFA search looks at, or 0 for all of them. For MultiPV: the
+ * lines need this seat's own score of each move, and a search from the position
+ * after the move would be the next seat's, which is not its negative. */
+static uint32_t root_only;
+
 /* The FFA root. Every child is scored in the root seat's terms, so unlike the
  * Teams root there is no negation here: paranoid returns a value already from
  * this seat's point of view, and the root simply takes the largest. */
@@ -5457,7 +5462,12 @@ static void tt_search_ffa(TtBoard *b, int depth, TtResult *out)
     chk_at[0] = (uint8_t)ffa_checks(b, 0, 0, -1);
     moves = search_buf[0];
     scores = order_buf[0];
-    n = tt_gen_pseudo(b, moves);
+    if (root_only) {
+        moves[0] = root_only;
+        n = 1;
+    } else {
+        n = tt_gen_pseudo(b, moves);
+    }
     if (tt_table && use_ffa_tt) {
         uint64_t probe = paranoid_key(b, me);
         TtEntry e;
@@ -5612,4 +5622,13 @@ int32_t tt_ffa_leaf(TtBoard *b, int root)
     score = paranoid(b, 0, -INF_SCORE, INF_SCORE, root, 1);
     nn_single_end();
     return score;
+}
+
+/* tt_search for one legal FFA move of the seat to move, over the full window. */
+void tt_search_only(TtBoard *b, int depth, uint64_t node_limit, uint32_t move,
+                    TtResult *out)
+{
+    root_only = move;
+    tt_search(b, depth, node_limit, out);
+    root_only = 0;
 }

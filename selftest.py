@@ -1844,21 +1844,72 @@ def test_ep_shared_square():
 
 
 def test_ffa_multipv_info():
-    section("FFA MultiPV info contract")
-    # search_multi's info callback receives a LIST per depth. The FFA deferral used to hand that
-    # callback straight to search(), whose callback gets a bare Result -- so an FFA `go` with
-    # MultiPV set died with "'Result' object is not iterable" before one info line (2026-08-26,
-    # found driving FFA analysis from the Mephisto host). The deferral adapts now; this pins it.
+    section("FFA MultiPV: real lines")
+    if not HAVE_C:
+        return
     from tetrarch.search import search_multi, Limits
     b = start_board(mode=MODE_FFA)
+    # The info callback receives a LIST per depth, with one line as with five.
     got = []
-    rs = search_multi(b, Limits(nodes=2000), 5, lambda lines: got.append(lines))
-    check("FFA search_multi with lines=5 answers instead of throwing",
-          isinstance(rs, list) and len(rs) == 1 and rs[0].best is not None,
-          repr(rs[:1]))
-    check("...and every info callback got a LIST, the multi contract",
-          got and all(isinstance(x, list) and len(x) == 1 for x in got),
-          repr([type(x).__name__ for x in got[:3]]))
+    for lines in (1, 5):
+        core.clear_hash()
+        rs = search_multi(b, Limits(depth=3), lines, got.append)
+        check("%d asked, %d come back, best first" % (lines, lines),
+              len(rs) == lines == len({r.best for r in rs})
+              and [r.score for r in rs]
+              == sorted((r.score for r in rs), reverse=True),
+              repr([(move_str(r.best), r.score) for r in rs]))
+    check("and every info callback got a list",
+          [len(x) for x in got] == [1] * 3 + [5] * 3,
+          repr([len(x) for x in got]))
+
+    # Each line is this seat's own score: the reference's, of the board after
+    # the move, held in this seat's terms. Mates, dead seats and points included.
+    wrong, tested, takes, ahead = [], 0, 0, 0
+    with ffa_exact():
+        for index in range(60):
+            b = (_king_shot_board if index % 2 else _sparse_ffa)(
+                random.Random(95000 + index), *([MODE_FFA] if index % 2 else []))
+            if game.next_out(b) or not fast.has_legal(b):
+                continue
+            count = len(fast.gen_legal(b))
+            core.clear_hash()
+            one = search.search(b, Limits(depth=2))
+            core.clear_hash()
+            rs = search_multi(b, Limits(depth=2), 64)
+            if rs[0].score != one.score:
+                wrong.append("first line %d, one line %d" % (rs[0].score,
+                                                             one.score))
+            if len(rs) != min(64, count) and abs(rs[0].score) < 90000:
+                wrong.append("%d lines of %d" % (len(rs), count))
+            claimable = game.claimant(b) is not None
+            for r in rs:
+                after = b.copy()
+                after.make(r.best)
+                if not core.ffa_mate_at_once_enabled():
+                    after.fallen = -1
+                want = search.reference_paranoid(after, b.turn, r.depth - 1, 1,
+                                                 claimable)
+                tested += 1
+                takes += PC_TYPE[b.sq[mv_to(r.best)]] == KING \
+                    if b.sq[mv_to(r.best)] else 0
+                if r.score != want:
+                    wrong.append("%s %d, want %d: %s" % (
+                        move_str(r.best), r.score, want, b.to_fen4()))
+                walk = b.copy()
+                for m in r.pv:
+                    if m not in fast.gen_legal(walk):
+                        wrong.append("pv %s" % move_str(m))
+                        break
+                    walk.make(m)
+                ahead += len(r.pv) > 1
+                if r.pv[:1] != [r.best]:
+                    wrong.append("pv starts elsewhere")
+    check("each of %d lines has the exact score of its move" % tested,
+          not wrong and tested > 500 and takes > 10 and ahead > 50,
+          "%d kings taken, %d longer variations, %d wrong %r"
+          % (takes, ahead, len(wrong), wrong[:2]))
+    b = start_board(mode=MODE_FFA)
     if HAVE_C:
         # The table is keyed per root in FFA; the walk used the Teams key and
         # never got past the first move.

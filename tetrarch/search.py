@@ -260,17 +260,9 @@ def search_multi(board, limits, lines=1, info=None, repetitions=()):
     legal = gen.gen_legal(board)
     if not legal:
         return []
-    # FFA gets one line whatever was asked for. Each line here is scored by
-    # searching the CHILD and negating, which is the negamax identity: in FFA
-    # the child's root is the next seat, and -(next seat's paranoid value) is
-    # not this seat's value at all. Ranking every root move for one fixed root
-    # needs a C entry that takes the root explicitly.
-    # ponytail: analysis-only feature, and one right line beats four wrong ones.
-    if lines <= 1 or board.mode != MODE_TEAMS:
-        # `info` here follows THIS function's contract -- a LIST of results per depth -- but the
-        # deferral hands it to search(), whose callback gets a bare Result. Unadapted, an FFA `go`
-        # with MultiPV set died with "'Result' object is not iterable" before a single info line
-        # (found 2026-08-26 driving FFA analysis from the Mephisto host).
+    if lines <= 1:
+        # `info` here follows THIS function's contract, a LIST of results per
+        # depth, and search() hands its callback a bare Result.
         single = (lambda r: info([r])) if info else None
         best = search(board, limits, single, repetitions)
         return [best] if best.best else []
@@ -291,8 +283,13 @@ def search_multi(board, limits, lines=1, info=None, repetitions=()):
     # Searched best-first at each new depth, which is worth a lot even without
     # root cutoffs: the transposition table is warm for the good moves.
     order = list(legal)
+    # In Teams a line is the search of the position after the move, negated. In
+    # FFA that position belongs to the next seat, and the negative of its
+    # paranoid value is not this seat's value at all, so the C root searches the
+    # one move itself. It knows a taken king and a mate's distance, too.
+    root = core.Root(board, repetitions) if board.mode != MODE_TEAMS else None
 
-    for depth in range(2, max_depth + 1):
+    for depth in range(2 if root is None else 1, max_depth + 1):
         scored, aborted = [], False
         for move in order:
             remaining = 0
@@ -301,6 +298,18 @@ def search_multi(board, limits, lines=1, info=None, repetitions=()):
                 if remaining <= 0:
                     aborted = True
                     break
+            if root is not None:
+                one = root.search_only(move, depth, remaining)
+                nodes += one.nodes
+                if one.aborted:
+                    aborted = True
+                    break
+                scored.append((one.score, move, 0))
+                if budget is not None and \
+                        (time.perf_counter() - started) * 1000.0 >= budget:
+                    aborted = True
+                    break
+                continue
             if _takes_king(board, move):         # wins at once (§7.1)
                 scored.append((MATE_SCORE - 1, move, 0))
                 continue
@@ -336,10 +345,13 @@ def search_multi(board, limits, lines=1, info=None, repetitions=()):
             # store a root -- so the table has nothing for the position right
             # after `move`. Seed the walk with the child's own best move and
             # the table supplies the rest.
-            undo = board.make(move)
-            item.pv = [move] + (core.pv(board, child_best) if child_best
-                                else [])
-            board.unmake(move, undo)
+            if root is not None:
+                item.pv = core.pv(board, move)
+            else:
+                undo = board.make(move)
+                item.pv = [move] + (core.pv(board, child_best) if child_best
+                                    else [])
+                board.unmake(move, undo)
             out.append(item)
         if info:
             info(out)
