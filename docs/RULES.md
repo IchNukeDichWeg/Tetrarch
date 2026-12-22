@@ -605,6 +605,15 @@ before its owner moves. A third player opening a line onto it is enough.
 | What it does | Ends the game: the other team has lost | The player leaves the game; the taker gets the king's **+20** (§8.1) and no second +20 for the elimination |
 | When it is legal | Always, even with the own king attacked | When the own king is safe **after the player who lost their king is out**, so checks and pins by that player do not count |
 
+**The next player is tested for mate first.** In FFA, when the next player in turn order is
+not the one who lost the king, that player's mate is tested once while the pieces of the
+player who lost the king still give check and cover squares. If it is mate, the player who
+took the king gets another +20. Then the player who lost the king is out, and the normal
+mate test of §7 runs. Nobody else is tested this way.
+
+> `Board.fallen` holds that player from the capture to the next elimination or move, and
+> `game.next_out` asks. The search has it in `via_fallen`, and gui/viewer.html in `fallen`.
+
 > `Board.make` and `tt_make` take the player out as part of the move, and the turn then
 > passes over them. In FFA the ordinary legality test after the move needs nothing more.
 > In Teams the generators let the move through, `game.resolve` reports `king taken`, and
@@ -615,7 +624,7 @@ before its owner moves. A third player opening a line onto it is enough.
 > recorded games (22.12.2026) a live king could be taken in 107 of 3,245 FFA games
 > (3.3%) and was taken in 31 (0.96%). In Teams it was possible in 280 of 5,165 (5.4%)
 > and happened in 17 (0.33%). An old game file with such a move stops loading where the
-> player without a king moves again.
+> player without a king moves again, or the next player who is mated by it.
 
 ## 8. Scoring (FFA only)
 

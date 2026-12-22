@@ -441,7 +441,7 @@ class Board:
     """
 
     __slots__ = ("sq", "turn", "alive", "points", "ck", "cq", "ep", "kings",
-                 "halfmove", "mode", "pawn_base_rank", "key", "extra")
+                 "halfmove", "mode", "pawn_base_rank", "key", "extra", "fallen")
 
     def __init__(self, mode=MODE_TEAMS):
         self.sq = bytearray(NSQ)
@@ -459,6 +459,12 @@ class Board:
         self.pawn_base_rank = 2
         self.extra = {}
         self.key = 0
+        #: The seat whose king the last move took, or -1. Set only when the
+        #: seat to move now comes before it in turn order: that seat's mate is
+        #: tested while the pieces of `fallen` still attack (§7.1). It is about
+        #: the last move and not the position, so neither the key, a FEN4 nor
+        #: == has it.
+        self.fallen = -1
 
     # -- basics --------------------------------------------------------------
 
@@ -476,6 +482,7 @@ class Board:
         b.pawn_base_rank = self.pawn_base_rank
         b.extra = dict(self.extra)
         b.key = self.key
+        b.fallen = self.fallen
         return b
 
     def __eq__(self, other):
@@ -697,7 +704,7 @@ class Board:
         live seat walking backwards from the seat to move.
         """
         undo = (seat, self.turn, self.key, list(self.points), self.ep,
-                self.halfmove)
+                self.halfmove, self.fallen)
         if self.mode == MODE_FFA:
             self.points = list(self.points)
             king = self.kings[seat]
@@ -706,7 +713,8 @@ class Board:
             # mated it. Mirrors ffa_award_elimination in src/c/tetrarch.c.
             if king < 0:
                 pass
-            elif not self._checked(seat):
+            elif not (self._checked(seat) or seat == self.turn
+                      and self.with_fallen(lambda: self._checked(seat))):
                 if sum(self.alive) == 2:
                     # The game ends here, and the two share the points.
                     for other in range(4):
@@ -723,13 +731,14 @@ class Board:
         self.alive = list(self.alive)
         self.alive[seat] = False
         self.halfmove = 0               # the count starts again (§10.1)
+        self.fallen = -1
         if self.turn == seat:
             self.pass_turn()
         self.recompute_key()
         return undo
 
     def uneliminate(self, undo):
-        seat, turn, key, points, ep, halfmove = undo
+        seat, turn, key, points, ep, halfmove, self.fallen = undo
         self.alive = list(self.alive)
         self.alive[seat] = True
         self.turn = turn
@@ -758,6 +767,17 @@ class Board:
             self.ep = self.ep[:]
             self.ep[seat] = None
         return delta
+
+    def with_fallen(self, ask):
+        """ask() with the pieces of `fallen` attacking once more (§7.1)."""
+        alive = self.alive
+        if self.fallen >= 0:
+            self.alive = list(alive)
+            self.alive[self.fallen] = True
+        try:
+            return ask()
+        finally:
+            self.alive = alive
 
     def _checked(self, seat):
         # Imported here: movegen imports board, so the module cannot import it
@@ -840,7 +860,8 @@ class Board:
         scored = self._capture_points(captured) + self._capture_points(victim)
         undo = (captured, self.ep[:], self.ck[:], self.cq[:], self.kings[:],
                 self.alive, self.halfmove, self.key, mover, victim_sq, victim,
-                scored)
+                self.fallen, scored)
+        self.fallen = -1
         if scored:
             self.points = list(self.points)
             self.points[mover] += scored
@@ -919,6 +940,10 @@ class Board:
         key ^= self.pass_turn()
         key ^= ZOB_TURN[self.turn]
         self.key = key
+        if self.alive is not undo[5]:
+            seat = PC_COLOR[captured]
+            if (self.turn - mover) % 4 < (seat - mover) % 4:
+                self.fallen = seat
 
         # Last, not with the capture award: §8.3 asks what is attacked over the
         # occupancy the move leaves behind.
@@ -978,7 +1003,7 @@ class Board:
 
     def unmake(self, m, undo):
         (captured, ep, ck, cq, kings, alive, halfmove, key, mover,
-         victim_sq, victim, scored) = undo
+         victim_sq, victim, self.fallen, scored) = undo
         if scored:
             self.points = list(self.points)
             self.points[mover] -= scored
@@ -1094,6 +1119,7 @@ def rotate(b, quarter_turns):
         out.ep[nc] = (None if b.ep[c] is None
                       else (mapping[b.ep[c][0]], mapping[b.ep[c][1]]))
     out.turn = (b.turn + quarter_turns) & 3
+    out.fallen = b.fallen if b.fallen < 0 else (b.fallen + quarter_turns) & 3
     out.find_kings()
     out.recompute_key()
     return out

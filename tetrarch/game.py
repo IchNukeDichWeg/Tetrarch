@@ -83,6 +83,11 @@ def next_out(board):
     if board.mode == MODE_TEAMS or sum(board.alive) <= 1:
         return None
     turn = board.turn
+    # A king was just taken, and this seat comes before its owner: the owner's
+    # pieces still give check and cover squares in this one test (§7.1).
+    if board.fallen >= 0 and board.with_fallen(
+            lambda: gen.in_check(board, turn) and not gen.has_legal(board)):
+        return turn, "checkmate"
     mover = next((turn + back) % 4 for back in (3, 2, 1, 0)
                  if board.alive[(turn + back) % 4])
     for step in range(4):

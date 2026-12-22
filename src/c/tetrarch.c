@@ -4572,8 +4572,12 @@ static int ffa_alive_count(const TtBoard *b)
 /* Take `seat` out of the game, and hand the turn on if it was that seat's.
  * Returns what unmake needs. Nothing moves on the board -- the seat's pieces
  * stay as obstacles worth no points (§9.1) -- so only the alive mask, the turn,
- * the en-passant offers and the key change. */
-static void ffa_eliminate(TtBoard *b, int seat, FfaUndo *u)
+ * the en-passant offers and the key change.
+ *
+ * `fallen` is the seat whose king the last move took when its pieces still count
+ * for this mate (7.1), or -1: without them `seat` may not be in check, and the
+ * award would go out as for a stalemate. */
+static void ffa_eliminate_after(TtBoard *b, int seat, int fallen, FfaUndo *u)
 {
     u->key = b->key;
     u->turn = b->turn;
@@ -4581,7 +4585,9 @@ static void ffa_eliminate(TtBoard *b, int seat, FfaUndo *u)
     memcpy(u->ep_target, b->ep_target, sizeof(u->ep_target));
     memcpy(u->ep_victim, b->ep_victim, sizeof(u->ep_victim));
     u->halfmove = b->halfmove;
+    if (fallen >= 0) b->alive[fallen] = 1;
     ffa_award_elimination(b, seat);
+    if (fallen >= 0) b->alive[fallen] = 0;
     b->alive[seat] = 0;
     b->halfmove = 0;                    /* the count starts again (10.1) */
     b->key ^= P.zob_alive[seat];
@@ -4609,6 +4615,11 @@ static void ffa_eliminate(TtBoard *b, int seat, FfaUndo *u)
      * whole subtree below an elimination rebuilds by scanning on every
      * generation, which is worse than the scan it replaced. */
     if (occ_ok && occ_key == u->key) occ_key = b->key;
+}
+
+static void ffa_eliminate(TtBoard *b, int seat, FfaUndo *u)
+{
+    ffa_eliminate_after(b, seat, -1, u);
 }
 
 static void ffa_restore(TtBoard *b, int seat, const FfaUndo *u)
@@ -4644,6 +4655,7 @@ int tt_get_ffa_mate_at_once(void) { return use_ffa_mate_at_once; }
 static uint8_t chk_at[MAX_DEPTH + 2];
 static uint32_t via_move[MAX_DEPTH + 2];     /* 0: no move, scan every king */
 static int16_t via_victim[MAX_DEPTH + 2];    /* the en-passant pawn, or -1 */
+static int8_t via_fallen[MAX_DEPTH + 2];     /* see ffa_fallen */
 
 /* Is `king` attacked along the line, or by the knight jump, that `x` lies on?
  * The part of tt_is_attacked that a change on square `x` can alter. */
@@ -4774,6 +4786,26 @@ static int ffa_next_mated(TtBoard *b, int own_turn, int checks)
         return mine && !own_turn && ffa_mated(b, me) ? me : t;
     }
     return -1;
+}
+
+/* After a move of `mover`: the seat whose king it took, when the seat to move
+ * now comes before it in turn order, or -1. Board.fallen in C (7.1). */
+static int ffa_fallen(const TtBoard *b, const TtUndo *u, int mover)
+{
+    int out = u->out - 1;
+    if (out < 0 || ((b->turn - mover) & 3) >= ((out - mover) & 3)) return -1;
+    return out;
+}
+
+/* Is the seat to move mated while the pieces of `fallen` still attack? */
+static int ffa_mated_by_fallen(TtBoard *b, int fallen)
+{
+    int me = b->turn, king = b->kings[me], mated;
+    if (king < 0) return 0;
+    b->alive[fallen] = 1;
+    mated = tt_is_attacked(b, king, me) && ffa_mated(b, me);
+    b->alive[fallen] = 0;
+    return mated;
 }
 
 /* For selftest: ffa_next_mated from any position, against game.next_out. */
@@ -4959,6 +4991,23 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
 
     if (++search_nodes >= search_limit) { search_aborted = 1; return 0; }
 
+    /* A king was just taken (7.1). First of all, because the claim and the
+     * table below know the position and not the move that led to it. When it
+     * was the root's king the line is a loss already, unless a claim ends the
+     * game here. */
+    if (via_fallen[ply] >= 0 && use_ffa_mate_at_once && ply < MAX_DEPTH - 2
+        && (b->alive[root] || (use_ffa_points_goal && !ffa_root_claimable
+                               && ffa_claimant(b) >= 0))
+        && ffa_alive_count(b) > 1 && ffa_mated_by_fallen(b, via_fallen[ply])) {
+        FfaUndo eu;
+        via_move[ply + 1] = 0;
+        via_fallen[ply + 1] = -1;
+        ffa_eliminate_after(b, me, via_fallen[ply], &eu);
+        best = paranoid(b, depth, alpha, beta, root, ply + 1);
+        ffa_restore(b, me, &eu);
+        return best;
+    }
+
     if (use_ffa_points_goal) {
         if (ffa_alive_count(b) <= 1)
             return ffa_final(ffa_half_wins(b, root, 0, -1), ply);
@@ -5043,6 +5092,7 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         if (out >= 0) {
             FfaUndo eu;
             via_move[ply + 1] = 0;
+            via_fallen[ply + 1] = -1;
             ffa_eliminate(b, out, &eu);
             best = paranoid(b, depth, alpha, beta, root, ply + 1);
             ffa_restore(b, out, &eu);
@@ -5114,6 +5164,7 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         legal++;
         via_move[ply + 1] = moves[i];
         via_victim[ply + 1] = u.victim_sq;
+        via_fallen[ply + 1] = (int8_t)ffa_fallen(b, &u, me);
         if (use_ffa_lmr && quiet && !in_chk && legal > lmr_min_move
             && depth >= lmr_min_depth) {
             reduction = lmr_table[depth < MAX_DEPTH ? depth : MAX_DEPTH - 1]
@@ -5160,6 +5211,7 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
          * this can recurse at most three times. */
         FfaUndo eu;
         via_move[ply + 1] = 0;
+        via_fallen[ply + 1] = -1;
         ffa_eliminate(b, me, &eu);
         best = paranoid(b, depth, alpha, beta, root, ply + 1);
         ffa_restore(b, me, &eu);
@@ -5236,6 +5288,7 @@ static void tt_search_ffa(TtBoard *b, int depth, TtResult *out)
         if (legal == 1) best_move = moves[i];
         via_move[1] = moves[i];
         via_victim[1] = u.victim_sq;
+        via_fallen[1] = (int8_t)ffa_fallen(b, &u, me);
         score = paranoid(b, depth - 1, best, INF_SCORE, me, 1);
         tt_unmake(b, moves[i], &u);
         if (search_aborted) break;

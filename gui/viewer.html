@@ -316,6 +316,7 @@ function applyMove(state, token){
     g[rook[1]][rook[0]] = null;
     state.ep = state.ep.map((e,i) => i === seat ? null : e);
     state.turn = nextSeat(state);
+    state.fallen = -1;
     return {from: king, to: kTo};
   }
 
@@ -364,6 +365,9 @@ function applyMove(state, token){
   g[to[1]][to[0]] = promo ? {c: piece.c, t: promo, dead: piece.dead}
                          : piece;
   state.turn = nextSeat(state);
+  // The seat whose king was taken, when the seat to move comes before it.
+  state.fallen = taken >= 0 && ((state.turn-seat) & 3) < ((taken-seat) & 3)
+    ? taken : -1;
   return {from, to, taken};
 }
 
@@ -484,9 +488,21 @@ function leave(st, seat){
   for (const row of st.grid)
     for (const p of row) if (p && p.c === "rbyg"[seat]) p.dead = true;
   st.alive[seat] = false;
+  st.fallen = -1;
   if (seat !== st.turn) return;
   st.ep[seat] = null;
   st.turn = nextSeat(st);
+}
+
+// Is the seat to move mated while the pieces of the seat whose king was just
+// taken still attack (§7.1)?
+function matedByFallen(st){
+  if (!(st.fallen >= 0)) return false;
+  const theirs = st.grid.flat().filter(p => p && p.c === "rbyg"[st.fallen]);
+  theirs.forEach(p => p.dead = false);
+  const mated = inCheck(st.grid, st.turn) && !hasMove(st, st.turn);
+  theirs.forEach(p => p.dead = true);
+  return mated;
 }
 
 // Take out every seat that is mated now, in turn order from the seat to move,
@@ -498,7 +514,7 @@ function settleMates(st){
     if (st.alive.filter(Boolean).length <= 1) return out;
     let mover = st.turn;
     do mover = (mover+3) & 3; while (!st.alive[mover]);
-    let mated = -1;
+    let mated = matedByFallen(st) ? st.turn : -1;
     for (let i = 0; i < 4 && mated < 0; i++){
       const seat = (st.turn+i) & 3;
       if (i && seat === mover) break;

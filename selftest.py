@@ -2115,6 +2115,156 @@ def _king_shot_board(rng, mode):
             return b
 
 
+# A king is taken. In the first the seat to move is mated only while the pieces
+# of the seat that lost it still attack. In the second that is true of a later
+# seat only, which is not asked, so it stays.
+FALLEN_MATES = (
+    ("Y-0,0,0,0-0,0,0,0-0,0,0,0-0,0,0,0-1-14/4,rB,9/14/13,bN/8,gB,5/"
+     "3,yK,1,yQ,2,gK,5/14/8,bK,5/14/14/4,yQ,4,rK,4/14/14/14", "e4j4",
+     [False, True, True, False], [0, 0, 40, 0]),
+    ("G-0,0,0,0-0,0,0,0-0,0,0,0-0,0,0,0-0-4,rR,9/7,bB,6/14/"
+     "rR,4,yN,2,yK,2,gR,2/3,bN,bK,4,rK,1,gR,2/7,rR,6/6,bB,7/14/14/"
+     "2,rB,1,gN,3,gB,5/13,yB/4,gK,rN,8/14/14", "l10j10",
+     [False, True, True, True], [0, 0, 0, 20]),
+)
+
+
+#: The search has to know it below the root as well: (board, depth). In the first
+#: the mate decides a depth 2 score, in the second the taken king is the root's.
+FALLEN_SEARCHES = (
+    ("R-0,0,0,0-0,0,0,0-0,0,0,0-39,27,49,49-0-14/8,gQ,1,bQ,3/14/8,gQ,5/"
+     "7,yK,6/14/3,rK,3,gK,bK,5/14/14/9,yQ,1,bQ,2/8,rN,1,yQ,3/14/14/14", 2),
+    ("R-0,0,0,0-0,0,0,0-0,0,0,0-30,0,0,0-0-14/4,rB,9/14/4,yP,8,bN/8,gB,5/"
+     "3,yK,1,yQ,2,gK,5/14/8,bK,5/14/8,rP,1,rP,3/4,yQ,3,bP,rK,rP,3/"
+     "3,yR,5,yN,rP,3/14/14", 3),
+)
+
+
+def _fallen_boards(count=15, asked=True):
+    """(board, move) where only the pieces of the seat whose king the move takes
+    make it mate for the next seat. asked=False: where they would, but the seat
+    that lost its king was the next one, so nobody is asked."""
+    out, index = [], 0
+    while len(out) < count:
+        b = _king_shot_board(random.Random(90000 + index), MODE_FFA)
+        index += 1
+        if game.next_out(b):
+            continue                        # a host settles that first
+        legal = fast.gen_legal(b)
+        for m in _king_takes(b):
+            if m not in legal:
+                continue
+            after = b.copy()
+            after.make(m)
+            if (after.fallen >= 0) != asked:
+                continue
+            after.fallen = PC_COLOR[b.sq[mv_to(m)]]
+            here = game.next_out(after)
+            after.fallen = -1
+            if here != game.next_out(after):
+                out.append((b, m))
+    return out
+
+
+def test_fallen_mate():
+    section("the next seat is mated while a taken king's pieces attack (7.1)")
+    for fen4, token, alive, points in FALLEN_MATES:
+        b = Board.from_fen4(fen4, MODE_FFA)
+        b.make(fast.find_legal(b, token))
+        game.resolve(b)
+        check("%s leaves %d seats" % (token, sum(alive)),
+              b.alive == alive and b.points == points,
+              "%r %r" % (b.alive, b.points))
+
+    # The rule written out, on boards of its own: the first live seat after the
+    # mover, counting the one that loses its king, and both generators.
+    wrong, takes, mates, first = [], 0, 0, 0
+    for index in range(1800):
+        b = _king_shot_board(random.Random(91000 + index), MODE_FFA)
+        legal = fast.gen_legal(b)
+        me = b.turn
+        for m in _king_takes(b):
+            if m not in legal:
+                continue
+            takes += 1
+            was, victim = b.copy(), PC_COLOR[b.sq[mv_to(m)]]
+            nxt = next((me + i) % 4 for i in (1, 2, 3)
+                       if b.alive[(me + i) % 4])
+            undo = b.make(m)
+            ask = b.copy()
+            ask.fallen = -1
+            plain = game.next_out(ask)
+            ask.alive[victim] = True
+            mated = nxt != victim and fast.in_check(ask, nxt) \
+                and not both_legal(ask)
+            first += nxt == victim
+            mates += mated and plain != (nxt, "checkmate")
+            out = game.next_out(b)
+            if out != ((nxt, "checkmate") if mated else plain):
+                wrong.append("%s %s" % (was.to_fen4(), move_str(m)))
+            if out:
+                had, fallen = list(b.points), b.fallen
+                eu = b.eliminate(out[0])
+                paid = [p - q for p, q in zip(b.points, had)]
+                if mated and paid != [20 * (c == me) for c in range(4)]:
+                    wrong.append("paid %r" % paid)
+                if b.fallen != -1:
+                    wrong.append("asked twice")
+                b.uneliminate(eu)
+                if b.fallen != fallen or b.points != had:
+                    wrong.append("uneliminate")
+                turned = rotate(b, 1)
+                if game.next_out(turned) != ((out[0] + 1) % 4, out[1]):
+                    wrong.append("rotate")
+            b.unmake(m, undo)
+            if b != was or b.fallen != was.fallen or b.key != was.key:
+                wrong.append("unmake")
+    check("over %d captures only that seat is asked that way" % takes,
+          not wrong and mates >= 5 and first > 50,
+          "%d mates, %d times the owner was next; %d wrong %r"
+          % (mates, first, len(wrong), wrong[:1]))
+
+    if not HAVE_C:
+        return
+    core.unload_net()
+    exact = [(setter, getter()) for _n, setter, getter in INEXACT_TOGGLES]
+    for setter, _was in exact:
+        setter(False)
+    bad, inside = [], 0
+    found = _fallen_boards(25) + _fallen_boards(10, asked=False)
+    try:
+        with ffa_exact():
+            for b, m in found:
+                core.clear_hash()
+                if core.search(b, 1).score != search.reference_paranoid(
+                        b.copy(), b.turn, 1):
+                    bad.append(b.to_fen4())
+                # One ply deeper, met inside the tree.
+                prior = b.copy()
+                prior.turn = (b.turn + 3) % 4
+                prior.recompute_key()
+                if game.next_out(prior) or not fast.has_legal(prior):
+                    continue
+                inside += 1
+                core.clear_hash()
+                if core.search(prior, 2).score != search.reference_paranoid(
+                        prior.copy(), prior.turn, 2):
+                    bad.append("%s one earlier" % b.to_fen4())
+            for fen4, depth in FALLEN_SEARCHES:
+                b = Board.from_fen4(fen4, MODE_FFA)
+                core.clear_hash()
+                got = core.search(b, depth).score
+                want = search.reference_paranoid(b.copy(), b.turn, depth)
+                if got != want:
+                    bad.append("%d, want %d: %s" % (got, want, fen4))
+    finally:
+        for setter, was in exact:
+            setter(was)
+    check("the search agrees over %d boards with such a mate" % len(found),
+          not bad, "%d searched from one move earlier too, %d wrong; %r"
+          % (inside, len(bad), bad[:1]))
+
+
 def test_king_capture():
     section("taking a live king (7.1)")
     kings = {"h1": (RED, KING), "a7": (BLUE, KING), "g14": (YELLOW, KING),
@@ -5415,6 +5565,16 @@ def test_js_replay():
                       "py_setup": pgn4.parse(text).setup,
                       "frames": [key(f) for f in frames]})
     check("the replayed games take kings", taken > 40, "%d taken" % taken)
+    shots = [(b, m) for b, m in _fallen_boards()]
+    for fen4, token, _alive, _points in FALLEN_MATES:
+        b = Board.from_fen4(fen4, MODE_FFA)
+        shots.append((b, fast.find_legal(b, token)))
+    for index, (b, m) in enumerate(shots):
+        text = pgn4.write(b, [m], {"Result": "*"})
+        frames, _ = pgn4.replay(pgn4.parse(text))
+        cases.append({"setup": "fallen %d" % index, "pgn4": text,
+                      "py_setup": pgn4.parse(text).setup,
+                      "frames": [key(f) for f in frames]})
     lost = early = 0
     for index in range(60):
         rng = random.Random(61000 + index)
@@ -7078,6 +7238,7 @@ def main():
     run(test_ffa_elimination)
     run(test_ffa_mate_at_once)
     run(test_king_capture)
+    run(test_fallen_mate)
     run(test_last_stalemate)
     run(test_game_endings)
     run(test_ffa_points_toggles, args.workers)

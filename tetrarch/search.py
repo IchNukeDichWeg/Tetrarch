@@ -494,6 +494,8 @@ def reference_paranoid(board, root, depth, ply=0, claimable=None):
     best = -INF if maximising else INF
     for m in legal:
         u = board.make(m)
+        if not core.ffa_mate_at_once_enabled():
+            board.fallen = -1               # part of that rule; unmake resets
         score = reference_paranoid(board, root, depth - 1, ply + 1,
                                    claimable)
         board.unmake(m, u)

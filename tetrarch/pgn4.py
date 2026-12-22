@@ -307,6 +307,7 @@ def replay(game, limit=None):
                 board.eliminate(board.turn)
             else:
                 board.alive[board.turn] = False
+                board.fallen = -1
                 board.pass_turn()
                 board.recompute_key()
             frames.append(_frame(board, None, token, ply + 1))
