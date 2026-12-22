@@ -93,8 +93,10 @@ what was measured, and `docs/AB.md` records why each is on or off.
 A name the engine does not know is answered with `info string unknown option:
 <name>`. A check option takes `true`/`false` (also `on`/`off`, `yes`/`no`,
 `1`/`0`) and refuses anything else. A number outside the range `uci` declares is
-clamped to it. `match.py` stops before the first game on any of the three, and on
-a net that does not load.
+clamped to it, with an info string that says so. `Hash` goes to 65536 (64 GB); if
+the machine has less memory, the engine says so and keeps the size it had.
+`match.py` stops before the first game on any of the three, and on a net that does
+not load.
 
 ### `info` lines
 

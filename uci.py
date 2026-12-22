@@ -223,9 +223,10 @@ AUTHOR = "IchNukeDichWeg"
 
 
 #: The range of every spin option, as `uci` declares it. A value outside is
-#: clamped: LMPBase and RFPMargin used to overflow in the C core instead.
+#: clamped, with a message: LMPBase and RFPMargin used to overflow in the C core
+#: instead, and a Hash cut to the maximum without a word reads as the one asked for.
 SPINS = {
-    "hash": (1, 4096),
+    "hash": (1, 65536),
     "threads": (1, 256),
     "lmrmindepth": (1, 16),
     "lmrminmove": (1, 32),
@@ -243,7 +244,12 @@ SPINS = {
 
 def _spin(name, value):
     low, high = SPINS[name]
-    return max(low, min(int(value), high))
+    asked = int(value)
+    used = max(low, min(asked, high))
+    if used != asked:
+        print("info string %s goes from %d to %d; using %d"
+              % (name, low, high, used))
+    return used
 
 
 def _flag(value):
@@ -358,7 +364,7 @@ class Engine:
         print("option name Setup type combo default %s var %s"
               % (DEFAULT_SETUP, " var ".join(SETUPS)))
         print("option name Mode type combo default teams var teams var ffa")
-        print("option name Hash type spin default %d min 1 max 4096"
+        print("option name Hash type spin default %d min 1 max 65536"
               % core.DEFAULT_TT_MB)
         # Pending its A/B. The threads share the hash table; `go nodes` counts
         # the first one's nodes, and MultiPV above 1 uses one thread.
@@ -478,12 +484,15 @@ class Engine:
             # for the other.
             self._use_net_for_setup()
         elif name == "hash":
-            # Clamped to the range `uci` declares. Without the upper bound a
-            # value past what can be allocated reached core.set_hash and raised,
-            # which the dispatch guard now catches but which should not happen:
-            # a declared max that is never enforced is not a max.
-            self.hash_mb = _spin(name, value)
-            core.set_hash(self.hash_mb)
+            # The maximum is a round number, not this machine's memory, so the
+            # allocation itself can fail. Then the size from before comes back.
+            wanted = _spin(name, value)
+            try:
+                core.set_hash(wanted)
+                self.hash_mb = wanted
+            except core.CoreUnavailable as exc:
+                core.set_hash(self.hash_mb)
+                print("info string %s; keeping %d MB" % (exc, self.hash_mb))
         elif name == "threads":
             try:
                 core.set_threads(_spin(name, value))

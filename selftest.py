@@ -22,6 +22,7 @@ Two things this file is deliberately built around:
 import argparse
 import atexit
 import contextlib
+import io
 import json
 import os
 import random
@@ -6626,6 +6627,37 @@ def test_stale_library():
           "%d names, not declared: %s" % (len(names), used - set(names)))
 
 
+def test_hash_size():
+    section("Hash says what it could not do")
+    if not HAVE_C:
+        return
+    import uci as uci_mod
+    engine = uci_mod.Engine()
+    was, limits = engine.hash_mb, uci_mod.SPINS["hash"]
+
+    def told(value):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            engine.cmd_setoption(["name", "Hash", "value", str(value)])
+        return out.getvalue().strip()
+
+    try:
+        check("a size in range is taken without a word",
+              told(4) == "" and engine.hash_mb == 4)
+        low = told(0)
+        check("a size out of range is cut, and says so",
+              engine.hash_mb == 1 and "using 1" in low, low)
+        # More than any machine has, past the clamp.
+        uci_mod.SPINS["hash"] = (1, 2 ** 31 - 1)
+        full = told(2 ** 31 - 1)
+        check("memory that is not there leaves the table as it was",
+              engine.hash_mb == 1 and "keeping 1 MB" in full
+              and core.load().tt_size() > 0, full)
+    finally:
+        uci_mod.SPINS["hash"] = limits
+        core.set_hash(was)
+
+
 def test_threads():
     section("more than one thread")
     if not HAVE_C:
@@ -7658,6 +7690,7 @@ def main():
     run(test_protocol_contracts)
     run(test_match_strict)
     run(test_stale_library)
+    run(test_hash_size)
     run(test_threads)
     run(test_option_wiring)
     run(test_protocol_inputs)
