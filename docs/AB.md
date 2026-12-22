@@ -85,13 +85,13 @@ through the same aliased pairing and has not been re-run.
 
 ## Results
 
-### Speed code and 16 bug fixes against the v11 candidate -- no loss found, SHIPPED
+### Speed code and 15 bug fixes against the v11 candidate -- no loss found, SHIPPED
 
 One match per mode of the bug fixes up to 0182248 plus the five speed changes below,
-against tree a202a64. Both were stopped by the clock at times set in advance, not at a
-game count. The rule was also set in advance, though after an interim FFA reading
-(+21.69 +/- 21.76 over 607 games): ship if the point value is -5 or better and the
-interval reaches above 0.
+against tree a202a64. Both were stopped at a fixed clock time, not at a game count. The
+stop times and the rule were set while the FFA match was running, after an interim
+reading of +21.69 +/- 21.76 over 607 games. The rule: ship if the point value is -5 or
+better and the interval reaches above 0.
 
 ```
 Instrument  Teams: movetime 200, classic, net-v5, seed 18    FFA: movetime 100, book-ffa20k, net-ffa3, seed 17
