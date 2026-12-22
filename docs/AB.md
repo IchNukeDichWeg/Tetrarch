@@ -1247,6 +1247,28 @@ engine plays there; not worth spending to confirm a null.
 Left dormant with this note attached, per the doctrine on closing a
 structurally dead gate before spending A/B time.
 
+**Reopened 22.12.2026, with a malus.** `setoption name HistoryMalus` (needs
+History on, default **off**): a cutoff also counts against every quiet that was
+tried before it, so scores go below zero and late move pruning keeps better
+quiets. The gate above was measured before late move pruning, null move and
+reverse futility; today a 20,000-node search is deep enough for the table to
+fill. Screens of a prototype, Teams, 20,000 nodes, 2,000 games each, against
+the same tree with both options off:
+
+| | setup, net | Elo |
+|---|---|---:|
+| History + HistoryMalus | classic, net-v5 | +118.72 ± 15.56 |
+| History + HistoryMalus | modern, net-v7 | +110.41 ± 14.79 |
+| History alone | classic, net-v5 | +36.79 ± 15.29 |
+
+The first version gave the same tree as the prototype (60 positions, depths 1
+to 7). The one in the tree scores the quiets when the first of them is reached,
+not at entry, so it orders by what the moves before them have just taught the
+table: 12.9% fewer nodes to depth 8 over the four Teams bench positions with
+net-v5, and two nodes in three never score a quiet at all. A check of that version
+at 20,000 nodes, classic, 500 games: +112.14 ± 30.72. It still costs 11% NPS (M5 Pro, machine not
+idle). **PENDING:** only a fixed-time match counts that cost.
+
 ### Principal variation search -- built, NOT screened: negative at this depth
 
 `setoption name PVS`, default **off**. Correct (returns the same score as plain

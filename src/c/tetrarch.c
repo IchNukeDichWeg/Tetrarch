@@ -3587,12 +3587,13 @@ int tt_get_killers(void) { return use_killers; }
 
 static void killers_clear(void) { memset(killers, 0, sizeof(killers)); }
 
-/* --- history heuristic (toggle: off by default, pending its A/B) ---------- *
+/* --- history heuristic (toggle: off by default, see also HistoryMalus) ---- *
  *
  * A per-seat from/to table of how often a quiet move caused a cutoff. Killers
  * only order two moves per ply; this orders the whole quiet tail beneath them.
  *
- * Scores land in [0, KILLER_BASE), strictly below the second killer, and are
+ * Scores land in [0, KILLER_BASE), with HistoryMalus in (-KILLER_BASE,
+ * KILLER_BASE), strictly below the second killer. FFA does not use them. They are
  * only consulted when the toggle is on -- with it off, score_moves produces
  * byte-identical output, which selftest pins.
  *
@@ -3627,6 +3628,48 @@ static void history_bonus(int seat, uint32_t m, int depth)
     if (h < 0) h = 0;
     if (h >= HISTORY_MAX) h = HISTORY_MAX - 1;
     history[seat][from][to] = (int16_t)h;
+}
+
+/* HistoryMalus: with History on, a cutoff also counts against every quiet that
+ * was tried before the move that made it, and scores can go below zero. The
+ * bonus is larger than history_bonus's and entries are signed, so a quiet that
+ * keeps failing falls behind the ones nobody has tried yet, and late move
+ * pruning keeps better ones. Without the malus History only moves up what
+ * already worked.
+ *
+ * PENDING, default off. Screens at 20,000 nodes, 2,000 games each, on a
+ * prototype: +118.72 +/- 15.56 on classic, +110.41 +/- 14.79 on modern, and
+ * History without it +36.79 +/- 15.29 (docs/AB.md). Screens, not a result:
+ * nonzero quiet scores cost sorting time that fixed nodes do not see. */
+#define MALUS_CAP 1600
+#define TRIED_MAX 128
+static int use_history_malus = 0;
+
+void tt_set_history_malus(int on) { use_history_malus = on ? 1 : 0; }
+int tt_get_history_malus(void) { return use_history_malus; }
+
+static void history_add(int seat, uint32_t m, int32_t bonus)
+{
+    int16_t *e = &history[seat][MV_FROM(m)][MV_TO(m)];
+    int32_t h = *e, size = bonus < 0 ? -bonus : bonus;
+    /* The same gravity as history_bonus, for both signs: |h| < HISTORY_MAX
+     * holds because the pull grows with |h|. */
+    h += bonus - h * size / HISTORY_MAX;
+    if (h >= HISTORY_MAX) h = HISTORY_MAX - 1;
+    if (h <= -HISTORY_MAX) h = -(HISTORY_MAX - 1);
+    *e = (int16_t)h;
+}
+
+/* After a cutoff by `m`: `tried` holds the quiets searched before it. A capture
+ * that cuts off earns no bonus itself, the captures have their own order. */
+static void history_cutoff(int seat, uint32_t m, int quiet, const uint32_t *tried,
+                           int n, int depth)
+{
+    int32_t bonus = 16 * depth * depth + 32 * depth;
+    int i;
+    if (bonus > MALUS_CAP) bonus = MALUS_CAP;
+    if (quiet) history_add(seat, m, bonus);
+    for (i = 0; i < n; i++) history_add(seat, tried[i], -bonus);
 }
 
 static void killer_store(int ply, uint32_t m)
@@ -3671,7 +3714,8 @@ static int score_moves(const TtBoard *b, const uint32_t *restrict moves,
     const int kon = use_killers && ply >= 0 && ply < MAX_DEPTH;
     const uint32_t k0 = kon ? killers[ply][0] : 0;
     const uint32_t k1 = kon ? killers[ply][1] : 0;
-    const int see_order = use_see_order, hist = use_history;
+    const int see_order = use_see_order;
+    const int hist = use_history && b->mode != MODE_FFA;   /* Teams learns it */
     int i, caps = 0, louds = 0;
     for (i = 0; i < n; i++) {
         uint32_t m = moves[i];
@@ -3701,51 +3745,6 @@ static int score_moves(const TtBoard *b, const uint32_t *restrict moves,
     return caps;
 }
 
-/* score_moves for quiescence outside check, where only captures are ever
- * searched: a capture gets exactly the score score_moves gives it and every
- * quiet gets 0. Returns the capture count, or -1 when the shortcut does not
- * apply and the caller must use score_moves instead.
- *
- * Why the order is identical. Quiescence passes no transposition move and
- * ply -1, so in score_moves a quiet scores at most (1 << 15) for a promotion
- * plus a history value below HISTORY_MAX -- QS_QUIET_MAX below. While every
- * capture scores above that, every capture outranks every quiet under both
- * scorings, so each selection pick until the last capture -- which is where
- * quiescence stops -- lands on the same capture: the first-index maximum among
- * the captures, whose scores and positions agree. Quiet values never decide a
- * pick and quiets are never searched, so the 0 changes nothing but the cost.
- * The bound holds by a wide margin for any sane piece values (the weakest
- * capture is 65,536 + 16 * 100 - 900), and it is checked rather than assumed,
- * so a tuning run with strange values falls back instead of reordering.
- *
- * Most of the moves scored anywhere are quiets at a quiescence node; for
- * those this is a load and a test instead of the TT-move, killer, history
- * and promotion checks. */
-#define QS_QUIET_MAX ((1 << 15) + HISTORY_MAX - 1)
-
-static int score_captures(const TtBoard *b, const uint32_t *restrict moves,
-                          int32_t *restrict scores, int n)
-{
-    const int see_order = use_see_order;
-    int32_t low = INT32_MAX;
-    int i, caps = 0;
-    for (i = 0; i < n; i++) {
-        uint32_t m = moves[i];
-        uint8_t victim = b->sq[MV_TO(m)];
-        int32_t s = 0;
-        if (victim || MV_FLAG(m) == F_EP) {
-            int vv = victim_value(b, victim);
-            int av = P.piece_value[P.pc_type[b->sq[MV_FROM(m)]]];
-            s = (1 << 16) + (see_order ? tt_see(b, m) : vv * 16 - av);
-            if (MV_PROMO(m)) s += (1 << 15);
-            if (s < low) low = s;
-            caps++;
-        }
-        scores[i] = s;
-    }
-    return low > QS_QUIET_MAX ? caps : -1;
-}
-
 /* Selection sort one move at a time: most of the list is never reached after
  * a cutoff, so sorting it all up front would be wasted work.
  *
@@ -3763,7 +3762,8 @@ static int score_captures(const TtBoard *b, const uint32_t *restrict moves,
  *
  * The FFA search found this first, as pick_move_tail (4c74f17): FFA quiets
  * all score 0, and the scans it skipped were 3.0% of an FFA search. It is
- * here now for every search loop, and paranoid uses this one.
+ * here now for the Teams search and both roots. Paranoid has no scored quiets:
+ * after the captures and killers its list is already in order.
  *
  * The scan itself is two passes. The first takes the maximum and the
  * non-increasing test with no branch on the data, so gcc vectorises it
@@ -3824,6 +3824,8 @@ static int score_specials(const TtBoard *b, const uint32_t *restrict moves,
         if (is_capture(b, m)) { s = capture_score(b, m); c++; }
         else if (m == k0) s = KILLER_BASE + 1;
         else if (m == k1) s = KILLER_BASE;
+        else if (use_history && b->mode != MODE_FFA)
+            s = history[b->turn][MV_FROM(m)][MV_TO(m)];
         if (m == ttmove) { s = 1 << 24; ttmove = 0; }
         if (m == k0) k0 = 0;
         if (m == k1) k1 = 0;
@@ -3943,14 +3945,14 @@ static int32_t qsearch(TtBoard *b, int32_t alpha, int32_t beta, int ply)
     /* Captures only, from the body that also writes the full list, so perft
      * covers it. Each keeps its index in that list, which makes the order the
      * same as filtering it; tt_gen_split_disagreements is the gate. History
-     * scores quiets, so it keeps the full list. */
+     * scores quiets, so in check, where they are searched too, it keeps the
+     * full list. */
     moves = search_buf[ply];
     scores = order_buf[ply];
     sp = special_buf[ply];
-    if (use_history) {
+    if (in_chk && use_history) {
         n = tt_gen_pseudo(b, moves);
-        caps = in_chk ? -1 : score_captures(b, moves, scores, n);
-        if (caps < 0) caps = score_moves(b, moves, scores, n, 0, -1, 0);
+        caps = score_moves(b, moves, scores, n, 0, -1, 0);
     } else if (in_chk) {
         n = gen_list(b, moves, sp, &ns);
         ns = score_specials(b, moves, n, sp, ns, 0, -1, &caps, 0);
@@ -4167,11 +4169,14 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     TtUndo u;
     TtEntry *slot = 0;
     int n, i, legal = 0, quiets = 0, me = b->turn, in_chk;
-    int louds = 0, louds_seen = 0, lmp_on = 0, sorted = 0, ns = 0;
+    int louds = 0, louds_seen = 0, lmp_on = 0, sorted, scored = 0, ns = 0, caps_;
     Special *sp;
     Pin pins[8];
     uint64_t evade[4];
     int king0, npins;
+    const int malus = use_history && use_history_malus;
+    uint32_t tried[TRIED_MAX];           /* quiets searched here, for malus */
+    int ntried = 0;
 
     if (++search_nodes >= search_limit) { search_aborted = 1; return 0; }
 
@@ -4249,15 +4254,9 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     moves = search_buf[ply];
     scores = order_buf[ply];
     sp = special_buf[ply];
-    if (use_history) {
-        n = tt_gen_pseudo(b, moves);
-        score_moves(b, moves, scores, n, ttmove, ply, &louds);
-    } else {
-        int caps_;
-        n = gen_list(b, moves, sp, &ns);
-        ns = score_specials(b, moves, n, sp, ns, ttmove, ply, &caps_, &louds);
-        sorted = 1;
-    }
+    n = gen_list(b, moves, sp, &ns);
+    ns = score_specials(b, moves, n, sp, ns, ttmove, ply, &caps_, &louds);
+    sorted = !use_history;
     king0 = b->kings[me];
     npins = -1;                  /* on first use, as in qsearch */
     if (in_chk) compute_evasions(b, me, king0, evade);
@@ -4273,7 +4272,18 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
          * `continue`, and stopping here searches exactly the same moves. */
         if (lmp_on && louds_seen == louds) break;
         if (ns) pick_special(moves, sp, &ns, i);
-        else if (!sorted) sorted = pick_move(moves, scores, n, i);
+        else if (!sorted) {
+            if (!scored) {
+                /* Only plain quiets are left, and every special outranks
+                 * them. Most nodes cut off before this, and the table already
+                 * holds what the moves searched here so far have taught it. */
+                int j;
+                for (j = i; j < n; j++)
+                    scores[j] = history[me][MV_FROM(moves[j])][MV_TO(moves[j])];
+                scored = 1;
+            }
+            sorted = pick_move(moves, scores, n, i);
+        }
         is_capture_before = is_capture(b, moves[i]);
         if (is_capture_before && takes_live_king(b, moves[i])) {
             /* Wins at once (7.1), and no move is better. */
@@ -4310,6 +4320,8 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
             continue;
         }
         legal++;
+        if (malus && !is_capture_before && ntried < TRIED_MAX)
+            tried[ntried++] = moves[i];
         reduction = 0;
         if (use_lmr && legal > lmr_min_move && depth >= lmr_min_depth
             && !is_capture_before && !MV_PROMO(moves[i]) && !in_chk) {
@@ -4343,8 +4355,14 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
                  * displace a useful quiet for no gain. */
                 if (!is_capture_before) {
                     if (use_killers) killer_store(ply, moves[i]);
-                    if (use_history) history_bonus(me, moves[i], depth);
+                    if (use_history && !malus)
+                        history_bonus(me, moves[i], depth);
                 }
+                /* A quiet that cuts off is the last one in `tried`. (With
+                 * the list full it is not, and one move too many goes free.) */
+                if (malus)
+                    history_cutoff(me, moves[i], !is_capture_before, tried,
+                                   ntried - !is_capture_before, depth);
                 break;
             }
         }
@@ -4976,14 +4994,14 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
                         int root, int ply)
 {
     uint32_t *moves, ttmove = 0, best_move = 0;
-    int32_t *scores, orig_alpha = alpha, orig_beta = beta;
+    int32_t orig_alpha = alpha, orig_beta = beta;
     TtEntry *slot = 0;
     uint64_t probe = 0;   /* read only when slot is set, which sets it; gcc 15 cannot see that */
     TtUndo u;
     Pin pins[8];
     uint64_t evade[4];
     int n, i, me = b->turn, legal = 0, quiets = 0, king0, npins, in_chk;
-    int tail_sorted = 0, louds = 0, louds_seen = 0, lmp_on = 0, ns = 0;
+    int louds = 0, louds_seen = 0, lmp_on = 0, ns = 0, caps_;
     int checks = -1;             /* seats in check; -1 with the toggle off */
     Special *sp;
     int maximising = (me == root);
@@ -5103,21 +5121,12 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     if (depth <= 0 || ply >= MAX_DEPTH - 2) return eval_for(b, root);
 
     moves = search_buf[ply];
-    scores = order_buf[ply];
     /* -1 keeps the killer slots out of it unless FFAKillers is on; see the
      * note on that toggle. */
     sp = special_buf[ply];
-    if (use_history) {
-        n = tt_gen_pseudo(b, moves);
-        score_moves(b, moves, scores, n, ttmove, use_ffa_killers ? ply : -1,
-                    &louds);
-    } else {
-        int caps_;
-        n = gen_list(b, moves, sp, &ns);
-        ns = score_specials(b, moves, n, sp, ns, ttmove,
-                            use_ffa_killers ? ply : -1, &caps_, &louds);
-        tail_sorted = 1;
-    }
+    n = gen_list(b, moves, sp, &ns);
+    ns = score_specials(b, moves, n, sp, ns, ttmove,
+                        use_ffa_killers ? ply : -1, &caps_, &louds);
     king0 = b->kings[me];
     in_chk = checks >= 0 ? checks >> me & 1
                          : king0 >= 0 && tt_is_attacked(b, king0, me);
@@ -5132,7 +5141,6 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
          * dropped a quiet it drops every later one. */
         if (lmp_on && louds_seen == louds) break;
         if (ns) pick_special(moves, sp, &ns, i);
-        else if (!tail_sorted) tail_sorted = pick_move(moves, scores, n, i);
         quiet = !is_capture(b, moves[i]) && !MV_PROMO(moves[i]);
         if (!quiet) louds_seen++;
         /* The same guard as the Teams LMP, and here it matters more: a node

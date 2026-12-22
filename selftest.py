@@ -1153,21 +1153,25 @@ def _minimax_job(index):
     restore = [(setter, getter()) for _n, setter, getter in INEXACT_TOGGLES]
     for _n, setter, _g in INEXACT_TOGGLES:
         setter(False)
+    # Half the sample with history ordering and its malus. They only order, so
+    # the value must not move.
+    core.set_history(index % 2 == 1)
+    core.set_history_malus(index % 2 == 1)
     rng = random.Random(3000 + index)
     b = _sparse_teams(rng)
     legal = fast.gen_legal(b)
-    if not legal:
-        return (0, 0)
     # The oracle is unpruned, including its quiescence, so cost spans two
     # orders of magnitude with the branching factor. Depth 3 only on the
     # quieter positions keeps the tail from dominating the whole run.
-    depths = (1, 2, 3) if len(legal) <= 24 else (1, 2)
+    depths = () if not legal else (1, 2, 3) if len(legal) <= 24 else (1, 2)
     tested = bad = 0
     for depth in depths:
         core.clear_hash()
         if core.search(b, depth).score != search.reference_score(b.copy(), depth):
             bad += 1
         tested += 1
+    core.set_history(False)
+    core.set_history_malus(False)
     for setter, was in restore:
         setter(was)
     return (tested, bad)
@@ -1185,6 +1189,8 @@ def test_search(workers=1):
     # measured, so the default itself is pinned.
     check("killers default on (confirmed)", core.killers_enabled())
     check("history default off (dormant)", not core.history_enabled())
+    check("history malus default off (pending)",
+          not core.history_malus_enabled())
     check("pvs default off (dormant)", not core.pvs_enabled())
     check("lmr default on (confirmed)", core.lmr_enabled())
     check("lazy eval default on (confirmed)", core.lazy_eval_enabled())
@@ -1338,8 +1344,19 @@ def test_search(workers=1):
     core.set_history(True)
     core.clear_hash()
     with_hist = core.search(start_board("classic"), 7).nodes
+    core.set_history_malus(True)
+    core.clear_hash()
+    with_malus = core.search(start_board("classic"), 7).nodes
     core.set_history(False)
     core.clear_hash()
+    malus_alone = core.search(start_board("classic"), 7).nodes
+    core.set_history_malus(False)
+    core.clear_hash()
+    check("the malus changes the order history gives, and nothing alone",
+          with_malus == 51491 and with_malus not in (with_hist, base)
+          and malus_alone == base,
+          "%d history, %d with malus, %d malus alone, %d off"
+          % (with_hist, with_malus, malus_alone, base))
     check("the history toggle reaches the search", with_hist != base,
           "%d on, %d off at depth 7" % (with_hist, base))
     check("history off leaves the pinned tree alone",
@@ -6425,6 +6442,7 @@ def test_option_wiring():
     # switch is an A/B of something else.
     getters = {
         "Killers": core.killers_enabled, "History": core.history_enabled,
+        "HistoryMalus": core.history_malus_enabled,
         "PVS": core.pvs_enabled, "LMR": core.lmr_enabled,
         "LMP": core.lmp_enabled, "LazyEval": core.lazy_eval_enabled,
         "QSEvasions": core.qs_evasions_enabled,
@@ -6447,7 +6465,8 @@ def test_option_wiring():
     # switch back is not enough: a setter and a getter that are wrong together
     # agree with each other.
     calls_c = {
-        "Killers": "killers", "History": "history", "PVS": "pvs",
+        "Killers": "killers", "History": "history",
+        "HistoryMalus": "history_malus", "PVS": "pvs",
         "LMR": "lmr", "LMP": "lmp", "LazyEval": "lazy_eval",
         "QSEvasions": "qs_evasions", "NullMove": "null_move", "RFP": "rfp",
         "FFAKillers": "ffa_killers", "FFALMR": "ffa_lmr",

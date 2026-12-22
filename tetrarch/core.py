@@ -257,6 +257,8 @@ def _declare(lib):
     lib.tt_get_killers.restype = ctypes.c_int
     lib.tt_set_history.argtypes = [ctypes.c_int]
     lib.tt_get_history.restype = ctypes.c_int
+    lib.tt_set_history_malus.argtypes = [ctypes.c_int]
+    lib.tt_get_history_malus.restype = ctypes.c_int
     lib.tt_set_rep_history.argtypes = [ctypes.POINTER(ctypes.c_uint64),
                                        ctypes.c_int]
     lib.tt_clear.argtypes = []
@@ -588,6 +590,17 @@ def set_history(on):
 
 def history_enabled():
     return bool(load().tt_get_history())
+
+
+def set_history_malus(on):
+    """With set_history(True): a cutoff also counts against the quiet moves
+    tried before it. Does nothing alone. Default off, PENDING its A/B
+    (docs/AB.md)."""
+    load().tt_set_history_malus(1 if on else 0)
+
+
+def history_malus_enabled():
+    return bool(load().tt_get_history_malus())
 
 
 def set_pvs(on):
