@@ -136,7 +136,8 @@ QUEENISH = frozenset((QUEEN, PQUEEN))
 CAPTURE_POINTS = (1, 3, 5, 5, 9, 20, 1)
 
 #: What an elimination pays (§8.2). Checkmate pays the mating seat, stalemate
-#: pays the stalemated seat itself. Mirrored in C as FFA_ELIM_POINTS.
+#: pays the stalemated seat itself, or both seats half when only two are left.
+#: Mirrored in C as FFA_ELIM_POINTS.
 ELIM_POINTS = 20
 
 #: §8.3, indexed [kings checked - 2][the checker is a queen]. A queen forks two
@@ -690,7 +691,8 @@ class Board:
         the key and, when `seat` was to move, the turn change. Returns an undo
         token for `uneliminate`.
 
-        Stalemate pays the stalemated seat. Checkmate pays the seat whose move
+        Stalemate pays the stalemated seat, and with two seats left it ends the
+        game and pays both of them half. Checkmate pays the seat whose move
         gave the mate, whichever piece gives the check. Mates are settled after
         every move (game.next_out), so that seat is the last mover: the nearest
         live seat walking backwards from the seat to move.
@@ -706,7 +708,13 @@ class Board:
             if king < 0:
                 pass
             elif not self._checked(seat):
-                self.points[seat] += ELIM_POINTS
+                if sum(self.alive) == 2:
+                    # The game ends here, and the two share the points.
+                    for other in range(4):
+                        if self.alive[other]:
+                            self.points[other] += ELIM_POINTS // 2
+                else:
+                    self.points[seat] += ELIM_POINTS
             else:
                 for back in (3, 2, 1):
                     other = (self.turn + back) % 4

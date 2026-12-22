@@ -574,7 +574,8 @@ stalemated**, all of their pieces become inactive and are grayed out." [cc-terms
 > **Correction to the brief.** The brief says "A stalemated player is skipped, not
 > drawn." The "not drawn" half is right -- there is no game-wide draw. But the
 > stalemated player is not merely skipped: they are **eliminated**, their pieces go
-> dead, and in FFA they are awarded **+20** for it. See §8.
+> dead, and in FFA they are awarded **+20** for it, or both players get +10 when only two are
+> left. See §8.
 
 **[C]** In **Teams**, stalemate is a draw, and "occur[s] only on the affected player's
 turn" [cc-help].
@@ -641,7 +642,7 @@ and the king/spare-king values.
 | Event | Points |
 |-------|--------|
 | Checkmating an opponent | **+20** to the player whose move gave the mate, whichever piece gives the check |
-| Being stalemated (stalemating oneself) | **+20** to the **stalemated** player |
+| Being stalemated (stalemating oneself) | **+20** to the **stalemated** player; with only two players left the game ends and **both** get **+10** |
 | Stalemating a dead-king-walking (§9.2) | **+10** to *each* remaining active player |
 | Draw -- threefold repetition or 50-move | To each player still in the game: **+15** with four of them, **+14** with three, **+10** with two |
 
@@ -653,7 +654,8 @@ remaining active player." So the +20 goes to a *live* player who stalemates hims
 the +10-each applies to stalemating a zombie king, where no one individual earns it.
 
 > The draw payment is 20 * (n - 1) / n for n players, rounded up. `game.award_draw` pays
-> it, and the search reads the same table. Until after v11 every draw paid +10 to each.
+> it, and the search reads the same table. Until after v11 every draw paid +10 to each, and
+> the last stalemate paid the stalemated player the whole 20.
 
 [wb-var] adds that checkmate is **+40** when the promotion setting is *not* "1pt Q".
 Standard chess.com FFA uses 1-point queens, so **+20** is the standard value. The

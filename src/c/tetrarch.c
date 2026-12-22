@@ -109,7 +109,7 @@ typedef struct {
  * takes it before its owner moves (RULES.md 7.1). 31 of 3,245 replayed games.
  * ponytail: no spare-king row (+3); Tetrarch has one king per seat. */
 /* RULES.md 8.2. Checkmating an opponent pays +20; being stalemated pays the
- * stalemated seat itself +20. The zombie-king row (+10 to each remaining seat)
+ * stalemated seat itself +20, or both seats half with two left. The zombie-king row (+10 to each remaining seat)
  * is unreachable while 9.2 is out of scope. */
 #define FFA_ELIM_POINTS 20
 
@@ -4514,7 +4514,8 @@ double tt_bench_makeunmake(TtBoard *b, int iters)
 
 /* Who the +20 goes to when `seat` is eliminated (8.2).
  *
- * Stalemate pays the stalemated seat. Checkmate pays the seat whose move gave
+ * Stalemate pays the stalemated seat, and with two seats left it ends the game
+ * and the two share the points. Checkmate pays the seat whose move gave
  * the mate, whichever piece gives the check. Mates are settled after every
  * move, so that seat is the last mover: the nearest live seat walking backwards
  * from the seat to move. It needs no extra state, and a cascade stays correct
@@ -4528,7 +4529,15 @@ static void ffa_award_elimination(TtBoard *b, int seat)
      * out with its king. It is not stalemated, and nobody mated it. */
     if (king < 0) return;
     if (!tt_is_attacked(b, king, seat)) {
-        b->points[seat] = (uint16_t)(b->points[seat] + FFA_ELIM_POINTS);
+        int left = 0;
+        for (c = 0; c < 4; c++) left += b->alive[c];
+        if (left != 2) {
+            b->points[seat] = (uint16_t)(b->points[seat] + FFA_ELIM_POINTS);
+            return;
+        }
+        for (c = 0; c < 4; c++)
+            if (b->alive[c])
+                b->points[c] = (uint16_t)(b->points[c] + FFA_ELIM_POINTS / 2);
         return;
     }
     t = b->turn;

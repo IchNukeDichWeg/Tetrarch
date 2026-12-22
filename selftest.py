@@ -2343,6 +2343,52 @@ def test_ffa_elimination():
 
 
 
+def test_last_stalemate():
+    section("a stalemate with two seats left pays both (8.2)")
+    # Red's king on h1 is not in check and has no move: the rooks hold the g
+    # file, the i file and rank 2.
+    men = {"h1": (RED, KING), "n8": (GREEN, KING), "g5": (GREEN, ROOK),
+           "i9": (GREEN, ROOK), "k2": (GREEN, ROOK), "a7": (BLUE, KING),
+           "g14": (YELLOW, KING)}
+
+    def placed(men, turn, out, points=(0, 0, 0, 0)):
+        b = position(men, turn=turn, mode=MODE_FFA)
+        for seat in out:
+            b.alive[seat] = False
+        b.points = list(points)
+        b.recompute_key()
+        return b
+
+    for out, want in (((BLUE, YELLOW), [10, 0, 0, 10]),
+                      ((BLUE,), [20, 0, 0, 0])):
+        b = placed(men, RED, out)
+        stuck = game.next_out(b)
+        undo = b.eliminate(RED)
+        paid = list(b.points)
+        over = game.resolve(b.copy())
+        b.uneliminate(undo)
+        check("%d seats left pay %r" % (4 - len(out), want),
+              stuck == (RED, "stalemate") and paid == want
+              and b.points == [0, 0, 0, 0]
+              and (over is not None) == (len(out) == 2),
+              "%r, %r" % (stuck, paid))
+    if not HAVE_C:
+        return
+    # One move earlier. k3k2 is the only move that ends the game (the grey pawn
+    # keeps the rook from h3), and 5 points ahead it wins 15 to 10. With the
+    # whole 20 for Red it would lose 5 to 20.
+    del men["k2"]
+    men.update(k3=(GREEN, ROOK), j3=(BLUE, PAWN))
+    b = placed(men, GREEN, (BLUE, YELLOW), (0, 0, 0, 5))
+    core.unload_net()
+    core.clear_hash()
+    r = core.search(b, 2)      # a stalemate is seen on its own turn
+    check("the C search counts the shared points",
+          move_str(r.best) == "k3k2" and r.score > search.MATE_SCORE - 9
+          and r.score == search.reference_paranoid(b.copy(), GREEN, 2),
+          "%s %d" % (move_str(r.best), r.score))
+
+
 def _walked(engine, moves):
     b = start_board(engine.setup, engine.mode)
     for token in moves.split():
@@ -6840,6 +6886,7 @@ def main():
     run(test_ffa_elimination)
     run(test_ffa_mate_at_once)
     run(test_king_capture)
+    run(test_last_stalemate)
     run(test_game_endings)
     run(test_ffa_points_toggles, args.workers)
     run(test_ffa_multicheck)
