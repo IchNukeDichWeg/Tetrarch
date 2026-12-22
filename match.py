@@ -142,7 +142,8 @@ Z95 = 1.96
 
 #: Info strings that mean the engine is not the one that was asked for.
 COMPLAINTS = ("could not", "unknown option", "error handling",
-              "missing net", "no net bundled")
+              "missing net", "no net bundled", "unknown setup",
+              "unknown mode", "not understood")
 
 
 def check_options(command, lines, opts):
@@ -225,7 +226,10 @@ class UciEngine:
     def _handshake(self, setup, mode, hash_mb, net, opts):
         self._send("uci")
         self._wait_for("uciok")
-        check_options(self.command, self.seen, opts)
+        # --hash goes through the same test, for engines that declare it.
+        size = (("Hash", hash_mb),) if any(
+            s.lower().startswith("option name hash ") for s in self.seen) else ()
+        check_options(self.command, self.seen, tuple(opts) + size)
         self._send("setoption name Setup value %s" % setup)
         self._send("setoption name Mode value %s" % ("teams" if mode else "ffa"))
         self._send("setoption name Hash value %d" % hash_mb)
@@ -1166,6 +1170,8 @@ def main():
             if "=" not in item:
                 ap.error("--opt expects NAME=VALUE, got %r" % item)
             name, value = item.split("=", 1)
+            if not name.strip() or not value.strip():
+                ap.error("--opt expects NAME=VALUE, got %r" % item)
             out.append((name.strip(), value.strip()))
         return tuple(out)
 

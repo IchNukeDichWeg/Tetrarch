@@ -4891,17 +4891,28 @@ def test_match_strict():
     root = os.path.dirname(os.path.abspath(__file__))
     cmd = "%s %s" % (sys.executable, os.path.join(root, "uci.py"))
     v5 = os.path.join(root, "nets", "net-v5.nnue")
+    typo = os.path.join(SCRATCH, "tetrarch_typo_bundle.txt")
+    with open(typo, "w") as fh:
+        fh.write("classsic %s\n" % v5)
     refused = []
-    for label, net, opts in (
-            ("a misspelled option", v5, (("NulMove", "false"),)),
-            ("a misspelled boolean", v5, (("NullMove", "ture"),)),
-            ("a number out of range", v5, (("LMPBase", "100"),)),
-            ("a net that is not there", v5 + "x", ())):
+    for label, net, opts, size in (
+            ("a misspelled option", v5, (("NulMove", "false"),), 1),
+            ("a misspelled boolean", v5, (("NullMove", "ture"),), 1),
+            ("a number out of range", v5, (("LMPBase", "100"),), 1),
+            ("a net that is not there", v5 + "x", (), 1),
+            ("a misspelled setup in a bundle", typo, (), 1),
+            ("a hash out of range", v5, (), 5000)):
         try:
-            match.UciEngine(cmd, "classic", MODE_TEAMS, 1, net, opts).close()
+            match.UciEngine(cmd, "classic", MODE_TEAMS, size, net, opts).close()
             refused.append((label, False))
         except RuntimeError:
             refused.append((label, True))
+    os.remove(typo)
+    run = subprocess.run([sys.executable, "match.py", "1", "--depth", "1",
+                          "--opt-a", "NullMove=", "--log",
+                          os.path.join(SCRATCH, "tetrarch_empty.jsonl")],
+                         cwd=root, capture_output=True, text=True, timeout=60)
+    refused.append(("an option without a value", run.returncode == 2))
     check_all("refused before the first move", refused)
     # A silent engine blocked its worker for good: on a clock too, because the
     # clock is only charged once the answer is there.
