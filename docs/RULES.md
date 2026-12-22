@@ -775,13 +775,8 @@ without a winner had repeated a position three times on the way.
 
 ### 10.3 Insufficient material
 
-**[C]** Exists, awards +10 to each active player [cc-terms].
-
-> **ASSUMPTION:** v0 detects only the trivially safe case -- every remaining live seat
-> has king only, and no dead pieces remain that could be promoted or captured for
-> value. The chess two-player table (K+B, K+N, same-colour bishops) does **not**
-> transfer: three kings and a dead rook on the board is not a draw, because there is
-> nothing to force. Under-detecting a draw is safe; over-detecting throws games.
+There is no such draw. Four bare kings play on until the count (§10.1) or a repetition
+(§10.2) ends the game. Tetrarch has never ended a game for it.
 
 ---
 
@@ -961,7 +956,7 @@ Tetrarch's own perft numbers for both setups, both modes, to depth 5, are record
 | ~~2~~ | ~~50-move threshold in plies~~ | **CLOSED** -- 50 for each player still in the game: 200, 150 or 100 | 10.1 |
 | ~~9~~ | ~~Can a live, in-check king be captured by an intermediate mover before its own turn?~~ | **CLOSED** -- yes. It wins a Teams game and eliminates the player in FFA | 7.1 |
 | ~~3~~ | ~~Repetition key definition~~ | **CLOSED** -- everything that identifies the position, with the alive mask and, in FFA, the points | 10.2 |
-| 4 | Insufficient material in 4PC | **ASSUMPTION: bare-kings only** | 10.3 |
+| ~~4~~ | ~~Insufficient material in 4PC~~ | **CLOSED** -- it is not a draw | 10.3 |
 | 5 | Two-flank en passant: which engine is right | Tetrarch derives from first principles; expect perft divergence | 5.4 |
 | ~~6~~ | ~~Named `StartFen4` codes~~ | **CLOSED** -- read off chess.com's own exports for all five setups in both modes. `4PCo` = classic, `4PCb` = by, `4PCn` = byg, `4PCrg` = rg, and `modern` carries no tag at all. The code names the *position*, so it does not vary with the mode | 11.5 |
 | 7 | A PGN4 with no `StartFen4` at all | **ASSUMPTION: `modern` if a `RuleVariants` tag is present, else `classic`** -- absence means "the default when this was written", which changed in 2022. chess.com writes `RuleVariants` on every current export; the pre-2022 files that omit `StartFen4` omit it too | 11.5 |
@@ -972,8 +967,7 @@ Tetrarch's own perft numbers for both setups, both modes, to depth 5, are record
 | 11 | Which piece the §8.3 multi-check bonus is credited to | **ASSUMPTION: the piece that moved.** The rule names one checker -- "with a queen" against "with any other piece" -- so what is counted is the kings the MOVED piece attacks, not every king in check afterwards. A discovered check by a third piece is not covered by the wording at any value, and neither is the rook of a castling move: only the king's destination is tested. Both are left uncredited rather than guessed at. A promoted queen counts as a queen, since the discount exists because a queen forks two lines without moving | 8.3 |
 | 8 | En passant onto an *occupied* skipped square | **ASSUMPTION: one move, captures both**, plain capture suppressed | 5.5 |
 
-Item 4 is the one that could silently corrupt results, and each can wait for the
-phase that touches it. Items 7 and 8 are both settled by a minute in a live game
+Items 7 and 8 are both settled by a minute in a live game
 whenever you happen to be in one.
 
 ## 15. Findings added during implementation
