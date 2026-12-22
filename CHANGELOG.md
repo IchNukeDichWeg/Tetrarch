@@ -8,6 +8,87 @@ See [`docs/RELEASING.md`](docs/RELEASING.md) for the rules and
 Distribution shown is the nine-bucket seat rotation (score sums 0, 0.5, 1 … 4),
 never a pentanomial -- one opening here is four games, not two.
 
+## v11 -- FFA plays for points
+
+**v11 -- FFA +166.33 over v10, at fixed time.** FFA is won on points, and v10 did not
+know that: its net had learned to outlast the others. v11 searches for points and plays
+a net trained on games scored that way. Both modes also get 15 bug fixes and a faster
+core, which were measured in a separate match after the +166.33.
+
+```
+Elo   | FFA +166.33 +/- 5.82 (95%), measured before the bug fixes and the speed changes
+SPRT  | none -- fixed-budget confirm, not a sequential test
+Conf  | FIXED TIME, movetime 100, hash 16, workers 48 (nproc / 2) on an EPYC 7R32
+      | FFA, all five setups, book-ffa20k, each side with its own net bundle
+Games | 10,000 (2,500 x 4)   score 7,226.17 (72.3%)
+Dist  | 0, 0, 6, 17, 53, 101, 203, 308, 442, 430, 426, 310, 204 (thirteen)
+Null  | FFA -3.62 +/- 7.61, the v9 fixed-time null, before the FFA scoring fix
+Base  | v10
+Bench | 93,846,865 nodes perft, 147,111 search (was 146,019)
+Pins  | bench modern-16ply 45,766 (was 44,674), from the LMP fix
+```
+
+FFA placed first in 5,354 of 10,000 games, against 2,500 if level.
+
+### What changed in FFA
+
+| change | Elo | instrument |
+|---|---|---|
+| FFAPointsGoal + FFARepPoints: the search plays for points | +16.54 +/- 7.05 | movetime 100, 4,000 games |
+| net-ffa2, trained on 99,979 games, over net-ffa1 | +106.78 +/- 5.32 | movetime 100 |
+| net-ffa3, trained on 299,943 games, over net-ffa2 | +45.25 +/- 5.10 | movetime 100 |
+| `ffa_rank_cp` (value of each final place) refitted to net-ffa2 | +0.12 +/- 4.34 | movetime 100, NULL, kept |
+| `ffa_rank_cp` refitted to net-ffa3 | +1.56 +/- 2.13 | 20,000 nodes, NULL, kept |
+
+- Threefold repetition and the claim at 21 points now end an FFA game.
+- `match.py` scores FFA on points, and `--book` reaches the worker processes.
+- `match.py --tc BASE+INC` plays games on a real clock.
+
+### Bug fixes and speed
+
+The fixes and the speed changes together, against the code that scored +166.33, on the
+same machine:
+
+| mode | Elo | games | movetime |
+|---|---|---|---|
+| Teams, `classic` | **+16.75 +/- 7.65** | 6,719 | 200 |
+| FFA, all five setups | -2.26 +/- 7.29 | 4,725 | 100 |
+
+FFA did not gain, and a small loss cannot be excluded. Both matches were stopped at a
+fixed clock time, short of 10,000 games. The stop times and the rule for shipping were
+set after an early look at the FFA match (+21.69 +/- 21.76 over 607 games). These numbers
+cannot be added to the +166.33.
+
+- Late move pruning could return a mate that is not on the board, because the move that
+  avoids it was pruned. 33 of 468 mate scores were false in 6,000 Teams positions; now
+  0 of 430.
+- In FFA, the en-passant offer of an eliminated seat stayed open. The engine then played
+  captures that the rules do not allow, in 4 of 3,245 recorded games.
+- On a clock, a move is planned with at most half of the time left. A large increment
+  could plan more than the clock had.
+- A net that fails to load no longer leaves the wrong net playing, and `match.py` refuses
+  a mistyped option or net.
+- The other fixes are in the C core, `match.py`, `gen_data.py`, `train.py`, the PGN4
+  readers and the play page.
+
+The five speed changes do not change the search. Speed against the code without them,
+60 positions per mode at 20,000 nodes:
+
+| machine | Teams | FFA |
+|---|---|---|
+| Apple M5 Pro, busy with other work, so rough | +56% | +41% |
+| EPYC 7R32 | +12.1% | +7.0% |
+
+### Known limits
+
+- v10 does not know the new endings and plays for the wrong goal, so part of the +166.33
+  is v11 playing for the right one. 17.8% of those games ended by threefold.
+- The FFA null was not run again after the scoring fix.
+- Nothing here was measured on a real clock.
+- A live king can still be captured when a third seat opens a line onto it
+  ([`docs/RULES.md`](docs/RULES.md), open item 9). Which rule is right is not settled.
+- FFA still has no quiescence search, and the engine uses one thread.
+
 ## v10 -- the engine uses its time
 
 **v10 -- Teams +67.65 and FFA +56.33 over v9, at fixed time.** v9 left part of

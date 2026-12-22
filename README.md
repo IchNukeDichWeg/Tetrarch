@@ -29,7 +29,7 @@ No virtualenv. Everything is a plain `python3 something.py`.
 
 ```bash
 python3 uci.py                 # the engine, speaking the protocol
-python3 selftest.py            # the full ladder: 750 checks, ~20s on an 18-core M5 Pro
+python3 selftest.py            # the full ladder: 842 checks, ~35s on an 18-core M5 Pro
 python3 gui/app.py             # viewer + play, http://127.0.0.1:7442
 ```
 
@@ -47,17 +47,20 @@ harness is certified at −0.31 ± 6.58 after an orientation fix; the fixed-time
 harness at −3.56 ± 9.91 in Teams and −3.62 ± 7.61 in FFA
 ([`docs/AB.md`](docs/AB.md), Harness validity).
 
-**v10 against v9**, fixed time, 10,000 games each: **Teams +67.65 ± 6.40**
-(movetime 200) and **FFA +56.33 ± 5.36** (movetime 100). Rows below that list
-two instruments give fixed nodes / fixed time.
+**v11 against v10**, fixed time, 10,000 games: **FFA +166.33 ± 5.82** (movetime 100),
+measured before v11's bug fixes and speed changes. Those were measured together against
+the same code without them, in shorter matches: Teams +16.75 ± 7.65 over 6,719 games,
+FFA −2.26 ± 7.29 over 4,725. Rows below that list two instruments give fixed nodes /
+fixed time.
 
-The FFA rows were scored with the last seat standing as the winner, but FFA is won on
+The FFA rows up to v10 were scored with the last seat standing as the winner, but FFA is won on
 points. Scored on points, the same games give +42.47 ± 5.11 for v10. The v9 and v10 FFA
-games were also all played from `classic`. Every FFA row is listed both ways at the
-top of the results in [`docs/AB.md`](docs/AB.md).
+games were also all played from `classic`. Every FFA row up to v10 is listed both ways in
+[`docs/AB.md`](docs/AB.md), "FFA results up to v10".
 
 | release | feature | Elo | instrument |
 |---|---|---|---|
+| [v11](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v11) | FFA: search for points + net-ffa3 | **+166.33 ± 5.82** | fixed time |
 | [v10](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v10) | Teams: depth start at 90% + PartialDepth | **+67.65 ± 6.40** | fixed time |
 | [v10](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v10) | FFA: depth start at 60% | **+56.33 ± 5.36** | fixed time |
 | [v9](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v9) | reverse futility pruning | **+133.95 ± 7.00** / **+155.54 ± 11.10** | both |
@@ -79,7 +82,8 @@ top of the results in [`docs/AB.md`](docs/AB.md).
 Since v0 the search tree at classic depth 5 has gone from 228,628 nodes to 3,227.
 Mean depth at a 20,000-node budget went from 3.73 to 5.25 before v9 and has not been
 re-measured since. v9 also made the core +70% faster on x86 (2x EPYC 7443) and
-+18% on Apple (M5 Pro), node for node identical.
++18% on Apple (M5 Pro), node for node identical. v11 adds +12% in Teams and +7% in FFA
+on x86 (EPYC 7R32), and about +56% and +41% on the M5 Pro, again node for node identical.
 
 The largest gain is the one that was predicted to be negative. Chess intuition
 about a feature's value does not survive the move to four seats -- see
@@ -180,7 +184,7 @@ result and the retraction are in [`docs/AB.md`](docs/AB.md).
 
 **Phase 5 is done.** Free-for-all plays, as of v8. The C core searches it
 paranoid -- every node in the root seat's terms, since FFA is not zero-sum
-between any two seats and negamax does not apply -- and the engine evaluates it
+between any two seats and negamax does not apply -- and v8 evaluated it
 with net-ffa1, the first net trained on FFA self-play. Against the hand eval
 FFA played before: **+106.05 ± 5.55** over 10,000 games on a clock, and
 **+67.35 ± 10.38** at fixed nodes. All five setups are 8-10 sigma positive and
@@ -200,6 +204,11 @@ of a cut-off depth; FFA starts them up to 60%. Measured at movetime only:
 under a real clock the engine also spends more of the game's time early, and
 that is not measured yet. `match.py --tc BASE+INC` now runs games on a real
 clock per seat, so it can be.
+
+**v11: FFA plays for points.** FFA is won on points, not by the last seat standing. The
+search now scores finished games and repetitions by the points, and the engine plays
+net-ffa3, trained on 299,943 games scored that way. net-ffa1 is no longer the net FFA
+plays. v11 also has 15 bug fixes and a faster core.
 
 Not yet built: multithreading, full bitboards, and quiescence in FFA. An opening book landed for both modes; the FFA one is committed at
 `books/`.
