@@ -3253,6 +3253,32 @@ def test_off_board_marker():
           "the victim" % (bad, tried[0], tried[1]))
 
 
+def test_eval_cache_net_change():
+    section("the evaluation cache does not survive a net change")
+    if not HAVE_C:
+        return
+    from tetrarch import nnue
+    from tetrarch.search import search as run_search, Limits
+    root = os.path.dirname(os.path.abspath(__file__))
+    a, b = (nnue.Net.load(os.path.join(root, "nets", n))
+            for n in ("net-v5.nnue", "net-v7.nnue"))
+
+    def play(net):
+        core.load_net(net)
+        core.clear_hash()
+        r = run_search(start_board(), Limits(nodes=20000))
+        return r.nodes, r.score, r.best
+
+    try:
+        alone = play(b)
+        other = play(a)
+        after = play(b)
+    finally:
+        core.unload_net()
+    check("a net searches the same after another net was loaded",
+          after == alone and other != alone, "%s, then %s" % (alone, after))
+
+
 def test_nnue():
     section("NNUE features and net format (Phase 4)")
     from tetrarch import nnue
@@ -5600,6 +5626,7 @@ def main():
     run(test_book)
     run(test_split_generator)
     run(test_off_board_marker)
+    run(test_eval_cache_net_change)
     run(test_nnue)
     run(test_pgn4_named_start)
     run(test_resume)

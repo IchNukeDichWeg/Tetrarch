@@ -179,6 +179,7 @@ static void build_ray_steps(void);
 static void build_attack_tables(void);
 static void nn_acc_set_key(uint64_t key);
 static void nn_build_tables(void);
+static void eval_cache_clear(void);
 
 /* --- introspection, so the binding can assert layout agreement ---------- */
 
@@ -190,6 +191,7 @@ void tt_init(const TtParams *p)
 {
     memcpy(&P, p, sizeof(TtParams));
     build_ray_steps();
+    eval_cache_clear();
     ph_ok = 0;                     /* points_hash's memo used the old zobrist */
     nn_build_tables();
     build_attack_tables();
@@ -2284,6 +2286,7 @@ void tt_nnue_dims(int32_t *out)
 
 int tt_load_net(const TtNetView *v)
 {
+    eval_cache_clear();
     if (!nn_w1) {
         /* Never freed, as before: it lives as long as the library. */
         void *mem = malloc((size_t)NN_FEATURES * NN_L1 * sizeof(int16_t) + 63);
@@ -2819,10 +2822,31 @@ static int32_t nnue_eval_for(const TtBoard *b, int persp)
     return out >> NN_SHIFT_OUT;
 }
 
+/* Direct-mapped, 16 bytes an entry. b->key carries the pieces, the alive mask
+ * and the seat to move (so the perspective); points_hash carries the points,
+ * the only other thing nn_extras reads. Cleared when a net is loaded. A hit
+ * also leaves the queued accumulator rows unapplied, and most of them cancel.
+ * Teams only: FFA evaluates for the ROOT seat, which the key does not carry,
+ * and calls nnue_eval_for directly. Anything new that changes an evaluation
+ * must go into the key. */
+#define EC_BITS 14
+typedef struct { uint64_t key; int64_t val; } EvalSlot;
+static EvalSlot eval_cache[1 << EC_BITS] __attribute__((aligned(64)));
+
 static int32_t nnue_eval(const TtBoard *b)
 {
-    return nnue_eval_for(b, b->turn);
+    uint64_t k = b->key ^ points_hash(b);
+    EvalSlot *e = &eval_cache[k & ((1u << EC_BITS) - 1)];
+    /* Only for the board the accumulator is following: an evaluation leaves it
+     * describing `b`, hit or miss, which the first make below relies on. */
+    if (e->key == k && nn_acc_ok && nn_acc_key == b->key)
+        return (int32_t)e->val;
+    e->key = k;
+    e->val = nnue_eval_for(b, b->turn);
+    return (int32_t)e->val;
 }
+
+static void eval_cache_clear(void) { memset(eval_cache, 0, sizeof(eval_cache)); }
 
 /* The cheap half: material only. */
 static int32_t hand_material_for(const TtBoard *b, int persp)
@@ -4267,7 +4291,8 @@ double tt_bench_eval(TtBoard *b, int iters)
     int i;
     int64_t sink = 0;
     t0 = now_sec();
-    for (i = 0; i < iters; i++) sink += tt_eval(b);
+    for (i = 0; i < iters; i++)      /* the evaluation, not its cache */
+        sink += nn_loaded ? nnue_eval_for(b, b->turn) : hand_eval(b);
     t0 = now_sec() - t0;
     if (sink == 0x7FFFFFFFFFFFFFFFLL) t0 = -t0;   /* keep the loop alive */
     return t0;
