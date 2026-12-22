@@ -460,9 +460,23 @@ def _changed():
     _epoch += 1
 
 
+def _memory_mb():
+    """Physical memory, or 0 where Python cannot tell (Windows)."""
+    try:
+        return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") >> 20
+    except (AttributeError, ValueError, OSError):
+        return 0
+
+
 def set_hash(mb):
     """Resize and clear the transposition table."""
     lib = load()
+    # The system hands out more than it has and fails later, when the table is
+    # written: then it is swap, or the process is killed.
+    memory = _memory_mb()
+    if memory and mb > memory:
+        raise CoreUnavailable("could not allocate a %d MB transposition table: "
+                              "this machine has %d MB of memory" % (mb, memory))
     _changed()
     if not lib.tt_alloc(int(mb)):
         raise CoreUnavailable("could not allocate a %d MB transposition table" % mb)

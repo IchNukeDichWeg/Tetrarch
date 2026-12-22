@@ -6423,7 +6423,7 @@ def test_match_strict():
             ("a number out of range", v5, (("LMPBase", "100"),), 1),
             ("a net that is not there", v5 + "x", (), 1),
             ("a misspelled setup in a bundle", typo, (), 1),
-            ("a hash out of range", v5, (), 5000)):
+            ("a hash out of range", v5, (), 70000)):
         try:
             match.UciEngine(cmd, "classic", MODE_TEAMS, size, net, opts).close()
             refused.append((label, False))
