@@ -4943,6 +4943,26 @@ def test_match_strict():
         check("a match without one scored game does not exit 0",
               run.returncode == 1 and len(lost) == 4,
               "exit %d, %d games lost" % (run.returncode, len(lost)))
+
+        # An engine without the Setup option is still an engine.
+        plain = os.path.join(d, "plain.py")
+        with open(plain, "w") as fh:
+            fh.write("import sys\nfor line in sys.stdin:\n"
+                     "    w = line.split()\n"
+                     "    if w[:1] == ['uci']: print('uciok', flush=True)\n"
+                     "    if w[:1] == ['isready']: print('readyok', flush=True)\n"
+                     "    if w[:3] == ['setoption', 'name', 'Setup']:"
+                     " print('info string unknown option: Setup', flush=True)\n")
+        engine = match.UciEngine("%s %s" % (sys.executable, plain), "classic",
+                                 MODE_TEAMS)
+        try:
+            engine.newgame("modern")
+            plays = "accepted"
+        except RuntimeError as exc:
+            plays = str(exc)
+        engine.close()
+        check("an engine without a Setup option is accepted",
+              plays == "accepted", plays)
     check("the wait follows the instrument",
           [round(match.move_timeout(go) - match.MOVE_GRACE, 3) for go in
            ("go movetime 200", "go rtime 5000 btime 9000 rinc 0 binc 0")]

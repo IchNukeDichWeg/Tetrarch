@@ -266,6 +266,10 @@ class UciEngine:
         self._send("isready")
         self._wait_for("readyok")
         for line in self.seen:
+            # Every engine gets Setup, and one without that option plays the
+            # position it is sent all the same.
+            if "unknown option" in line and line.lower().endswith("setup"):
+                continue
             if line.startswith("info string") and \
                     any(word in line for word in COMPLAINTS):
                 raise RuntimeError("engine %r: %s" % (self.command, line))
