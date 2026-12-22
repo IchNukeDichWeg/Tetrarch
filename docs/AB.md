@@ -85,6 +85,60 @@ through the same aliased pairing and has not been re-run.
 
 ## Results
 
+### Speed code and 16 bug fixes against the v11 candidate -- no loss found, SHIPPED
+
+One match per mode of the bug fixes up to 0182248 plus the five speed changes below,
+against tree a202a64. Both were stopped by the clock at times set in advance, not at a
+game count. The rule was also set in advance, though after an interim FFA reading
+(+21.69 +/- 21.76 over 607 games): ship if the point value is -5 or better and the
+interval reaches above 0.
+
+```
+Instrument  Teams: movetime 200, classic, net-v5, seed 18    FFA: movetime 100, book-ffa20k, net-ffa3, seed 17
+            hash 16, 48 workers, EPYC 7R32, 22.12.2026
+Elo         Teams +16.75 +/- 7.65 (1671 complete rotations)  FFA -2.26 +/- 7.29 (1167 complete rotations)
+Games       Teams 6,719   score 3,516.00 (52.3%)
+            FFA   4,725   score 2,346.33 (49.7%)
+Dist        Teams 52, 5, 345, 26, 715, 15, 402, 2, 109
+            FFA   4, 23, 40, 82, 164, 170, 219, 170, 152, 80, 44, 16, 3
+Placed      FFA 1,158 / 1,184 / 1,204 / 1,179 (1st/2nd/3rd/4th)
+Points      FFA A 44.1, B 44.5 mean per seat
+```
+
+FFA is not a gain, and a small loss cannot be excluded. The match measures the fixes and
+the speed together, not each part, and x86 gets less of the speed than Apple silicon.
+12 FFA games ended on an illegal move by the old engine, from the en-passant offer of an
+eliminated seat that the fixes end. They have no score and their openings are left out.
+
+### Five speed changes, same tree -- SHIPPED, bit-exact
+
+| commit | change |
+|---|---|
+| c4c3f63 | NEON: accumulator flush in one pass, L2/L3 by column, as x86 already did |
+| e98d899 | quiescence generates only captures; only moves that can score are scored |
+| 5badc58 | ray walks stop on an off-board marker, one load per step instead of two |
+| a7e2fe0 | a king step is tested before it is made |
+| edb58a8 | 16,384-entry evaluation cache, Teams only |
+
+CPU time for 60 positions per mode at 20,000 nodes, one process, builds alternating,
+median of the paired ratios with the quartiles in brackets:
+
+| machine | build | Teams | FFA |
+|---|---|---|---|
+| M5 Pro | copy of the old build | +0.0% [-5.6, +5.5] | -3.3% [-8.6, +11.4] |
+| M5 Pro | c4c3f63 alone | +26.2% [+15.9, +50.6] | +25.7% [+15.4, +44.2] |
+| M5 Pro | **all five** | **+56.2% [+45.9, +67.0]** | **+41.4% [+36.3, +51.5]** |
+| EPYC 7R32 | c4c3f63 alone | +0.2% [+0.2, +0.4] | -0.4% [-0.7, -0.3] |
+| EPYC 7R32 | **all five** | **+12.1% [+11.9, +12.2]** | **+7.0% [+6.8, +7.0]** |
+
+The M5 Pro was busy with other work (load 14 to 22, 16 rounds), so its numbers are
+rough. The EPYC was idle (9 rounds, one pinned core) and ran the five changes on a202a64,
+before the bug fixes.
+
+Nodes, score, best move and depth are the same with and without the five changes on 3,200
+positions, 3,000 at 20,000 nodes and 200 at 300,000. The M5 Pro and the EPYC also agree
+with each other. Bench 147,111, perft 5 93,846,865.
+
 ### v11 candidate against v10 in FFA -- CONFIRMED +166.33 +/- 5.82 at fixed time
 
 Everything FFA has gained since v10, in one match: FFAPointsGoal and FFARepPoints,
@@ -440,8 +494,8 @@ been measured. Teams was measured on classic only, as v9 was.
 
 ### NNUE forward pass column-blocked on x86, plus VNNI -- two SHIPPED, bit-exact
 
-Two commits in `nnue_eval_for`, x86 only; NEON and `-DNN_SCALAR` keep the row
-loop. Signature 597,933, every per-position count and perft 5 (93,846,865)
+Two commits in `nnue_eval_for`, x86 only; NEON and `-DNN_SCALAR` kept the row
+loop (NEON until c4c3f63, "Five speed changes" above). Signature 597,933, every per-position count and perft 5 (93,846,865)
 unchanged, full selftest green. A separate check compares C `tt_eval` with
 Python `Net.evaluate` on 300 random Teams+FFA positions over all 19 shipped
 nets, plus three synthetic full-range nets with all-(-128) and all-127 rows to
@@ -497,7 +551,7 @@ overhead and a data-dependent trip count. The row-wise multi-row variant
 (4-8 rows per pass with one combined hadd tree) was not built either:
 the column form needs no reduction at all, so it dominates it.
 
-Not measured: Apple NEON, which is untouched. The Teams/FFA split was not
+Not measured: Apple NEON, which these two commits did not touch. The Teams/FFA split was not
 measured separately here, and the AB box is NEON, so none of this moves its
 numbers.
 
