@@ -296,8 +296,9 @@ def digest(path):
 
 
 def settings_of(args):
-    """Everything that decides what game N is. The game count is not in it: a
-    resumed run may ask for more."""
+    """The settings that decide what game N is. The game count is not in it: a
+    resumed run may ask for more. Nor is the engine itself, so a file resumed
+    after a change to the search holds games of two engines."""
     out = {"mode": args.mode, "nodes": args.nodes, "depth": args.depth,
            "net": digest(args.net) if args.net else "hand eval"}
     if args.book:
@@ -389,7 +390,8 @@ def main():
                          "the same ones, or pick a fresh path"
                          % (args.out, "; ".join(changed)))
         else:
-            print("warning: %s has no %s, so its settings cannot be checked"
+            print("warning: %s has no %s, so its settings cannot be checked. "
+                  "The settings of this run are written there now"
                   % (args.out, os.path.basename(sidecar)), file=sys.stderr)
         dropped = seal_tail(args.out)
         if dropped:
@@ -398,9 +400,6 @@ def main():
         done, lines = resume_index(args.out)
         print("resuming %s: %d games present, next index %d"
               % (args.out, lines, done))
-    else:
-        with open(sidecar, "w") as fh:
-            json.dump(settings, fh, indent=1)
     remaining = args.games - done
     if remaining <= 0:
         print("%s already has %d games" % (args.out, done))
@@ -438,6 +437,8 @@ def main():
     written = 0
     positions = 0
     stamps = []
+    with open(sidecar, "w") as fh:
+        json.dump(settings, fh, indent=1)
     out = open(args.out, "a")
 
     def absorb(game):

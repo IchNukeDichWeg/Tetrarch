@@ -237,13 +237,19 @@ CACHE_CHUNK = 250
 CHUNKS_PER_WORKER = 4
 
 
-def cache_source(data_path, limit, augment):
-    """What a cache was built from, kept inside it as text."""
+def read_games(path, limit=None):
+    with open(path) as fh:
+        return [line for _, line in zip(range(limit), fh)] if limit \
+            else fh.readlines()
+
+
+def cache_source(lines, augment):
+    """What a cache was built from, kept inside it as text. The hash is over
+    the lines that were read, so a cap on the games is part of it."""
     h = hashlib.sha256()
-    with open(data_path, "rb") as fh:
-        for block in iter(lambda: fh.read(1 << 20), b""):
-            h.update(block)
-    return json.dumps({"data": h.hexdigest(), "games": limit or None,
+    for line in lines:
+        h.update(line.encode())
+    return json.dumps({"data": h.hexdigest(), "games": len(lines),
                        "augment": bool(augment)}, sort_keys=True)
 
 
@@ -257,9 +263,8 @@ def build_cache(data_path, cache_path, limit=None, augment=False, quiet=False,
     """
     started = time.time()
 
-    with open(data_path) as fh:
-        lines = [line for _, line in zip(range(limit), fh)] if limit \
-            else fh.readlines()
+    lines = read_games(data_path, limit)
+    source = cache_source(lines, augment)
 
     # Refuse a mixed file rather than train on one. The two modes label
     # differently -- a scalar team result against a per-seat vector, a
@@ -349,8 +354,7 @@ def build_cache(data_path, cache_path, limit=None, augment=False, quiet=False,
         "game": np.concatenate(game_ids),
     }
     os.makedirs(os.path.dirname(os.path.abspath(cache_path)), exist_ok=True)
-    np.savez(cache_path, source=cache_source(data_path, limit, augment),
-             **arrays)
+    np.savez(cache_path, source=source, **arrays)
     if not quiet:
         print("cached %d positions from %d games in %.0fs -> %s"
               % (len(arrays["cp"]), games, time.time() - started, cache_path))
@@ -369,17 +373,24 @@ def load_cache(path, data_path=None, limit=None, augment=False):
                   file=sys.stderr)
         elif given:
             had = json.loads(str(data["source"]))
-            want = (json.loads(cache_source(data_path, limit, augment))
-                    if data_path else
-                    dict(had, **{k: v for k, v in
-                                 (("games", limit), ("augment", augment)) if v}))
-            changed = [k for k in sorted(want) if want[k] != had.get(k)]
+            changed = []
+            if data_path and not os.path.exists(data_path):
+                print("warning: %s is not there, so %s is not checked against "
+                      "it" % (data_path, path), file=sys.stderr)
+            elif data_path:
+                now = json.loads(cache_source(read_games(data_path, limit),
+                                              augment))
+                changed = [k for k in ("data", "games") if now[k] != had[k]]
+            elif limit and limit < had["games"]:
+                changed = ["games"]
+            # Without --data the flag can only be missed, not contradicted.
+            if augment != had["augment"] and (augment or data_path):
+                changed.append("augment")
             if changed:
                 raise SystemExit(
-                    "%s was built from something else (%s differ%s).\nDelete it "
-                    "to rebuild, or name another --cache."
-                    % (path, ", ".join("--" + k for k in changed),
-                       "s" if len(changed) == 1 else ""))
+                    "%s was built from something else: %s.\nDelete it to "
+                    "rebuild, or name another --cache."
+                    % (path, ", ".join("--" + k for k in changed)))
         out = {k: data[k] for k in ("features", "extras", "cp", "result")}
         # Caches written before the split was fixed carry no game ids. Refusing
         # is the right answer: silently falling back to a per-position split

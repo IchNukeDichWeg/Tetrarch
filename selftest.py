@@ -3791,7 +3791,8 @@ def test_ffa_data():
     # An existing cache is loaded whatever --data says, and --resume appended
     # games of any setup: both trained on something the command did not name.
     with open(scratch, "w") as fh:
-        fh.write(json.dumps(records[0]) + "\n")
+        for r in records[:2]:
+            fh.write(json.dumps(r) + "\n")
     train_mod.build_cache(scratch, cache, quiet=True, workers=1)
 
     def loads(*given):
@@ -3805,11 +3806,22 @@ def test_ffa_data():
     other = [("--games", not loads(scratch, 1)),
              ("--augment", not loads(None, None, True))]
     with open(scratch, "a") as fh:
-        fh.write(json.dumps(records[1]) + "\n")
+        fh.write(json.dumps(records[0]) + "\n")
     other.append(("--data", not loads(scratch)))
     check("a cache is used again for the same data", same == (True, True),
           repr(same))
     check_all("and refused for other data or settings", other)
+
+    # Built with a cap, it stays valid when games are added behind the cap.
+    capped = os.path.join(SCRATCH, "tetrarch_capped_cache.npz")
+    train_mod.build_cache(scratch, capped, limit=1, quiet=True, workers=1)
+    with open(scratch, "a") as fh:
+        fh.write(json.dumps(records[1]) + "\n")
+    cache, whole = capped, cache
+    check("a cache of the first N games is checked against those N",
+          (loads(scratch, 1), loads(scratch)) == (True, False))
+    cache = whole
+    os.remove(capped)
 
     code, _ = book_run("1")
     resume = [subprocess.run([sys.executable, "gen_data.py", "1", "--resume",
