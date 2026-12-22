@@ -140,10 +140,9 @@ CAPTURE_POINTS = (1, 3, 5, 5, 9, 20, 1)
 #: Mirrored in C as FFA_ELIM_POINTS.
 ELIM_POINTS = 20
 
-#: §8.3, indexed [kings checked - 2][the checker is a queen]. A queen forks two
-#: lines by standing still, which is why it is paid less. Mirrored in C as
+#: §8.3, by the number of kings a move checks. Mirrored in C as
 #: FFA_MULTICHECK_POINTS.
-MULTICHECK_POINTS = ((5, 1), (20, 5))
+MULTICHECK_POINTS = (0, 0, 1, 5)
 
 
 def same_team(mode, a, b):
@@ -766,35 +765,30 @@ class Board:
         from . import movegen
         return movegen.in_check(self, seat)
 
-    def _multicheck_points(self, to, mover):
-        """§8.3: the bonus for a move that checks more than one king at once.
+    def _multicheck_points(self, landed, left, mover):
+        """§8.3: the bonus for a move that leaves more than one king in check.
 
-        The rule names ONE checking piece -- "with a queen" against "with any
-        other piece" -- so what is counted is the kings the MOVED piece
-        attacks, not every king that happens to be in check afterwards. A
-        discovered check by some third piece is not covered by the wording at
-        any value and no source settles it; see docs/RULES.md §14, open item 11.
+        A king counts when a piece the move put down attacks it, from before
+        the move or not, or when the move opened a line onto it, whoever owns
+        the piece behind. An older check that simply stays does not count.
+        `landed` holds the squares of the moved pieces (two after castling),
+        `left` the squares that are empty now.
 
-        A promoted queen counts as a queen: the discount exists because a queen
-        forks two lines without moving, and a 1-point queen forks identically.
-
-        Dead seats are skipped -- their kings stay on the board (§9.1), so
-        without this a seat could be paid for "checking" a king that has left.
+        Seats that are out are skipped: their kings stay on the board (§9.1).
         """
         if self.mode != MODE_FFA:
             return 0
         from . import movegen          # circular at import time; cached here
-        attacks_from = movegen.attacks_from
         checked = 0
         for seat in range(4):
             king = self.kings[seat]
             if seat == mover or not self.alive[seat] or king < 0:
                 continue
-            if attacks_from(self, to, king):
+            if any(movegen.attacks_from(self, sq, king) for sq in landed) \
+                    or any(movegen.line_opened(self, king, sq, seat)
+                           for sq in left):
                 checked += 1
-        if checked < 2:
-            return 0
-        return MULTICHECK_POINTS[checked - 2][PC_TYPE[self.sq[to]] in QUEENISH]
+        return MULTICHECK_POINTS[checked]
 
     def _capture_points(self, victim):
         """What the mover scores for taking `victim` (§8.1). Dead seats' pieces
@@ -926,10 +920,18 @@ class Board:
         key ^= ZOB_TURN[self.turn]
         self.key = key
 
-        # Last, not with the capture award: §8.3 asks what the moved piece
-        # attacks FROM ITS NEW SQUARE, over the occupancy the move leaves
-        # behind. A capture that opens a line changes the answer.
-        bonus = self._multicheck_points(to, mover)
+        # Last, not with the capture award: §8.3 asks what is attacked over the
+        # occupancy the move leaves behind.
+        landed, left = (to,), (frm,)
+        if flag == F_EP:
+            left = (frm, victim_sq)
+        elif flag == F_CASTLE_SHORT or flag == F_CASTLE_LONG:
+            landed = (to, rook_to)
+        # A seat whose king the move took is still counted as an attacker.
+        after = self.alive
+        self.alive = undo[5]
+        bonus = self._multicheck_points(landed, left, mover)
+        self.alive = after
         if bonus:
             self.points = list(self.points)
             self.points[mover] += bonus

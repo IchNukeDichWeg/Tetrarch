@@ -1624,10 +1624,11 @@ def test_ffa_multicheck():
     THREE = {RED: "a1", BLUE: "b7", YELLOW: "g13", GREEN: "n7"}
     ONE = {RED: "a1", BLUE: "b7", YELLOW: "m13", GREEN: "n2"}
     cases = [
-        ("a rook checking two kings pays +5", ROOK, TWO, MODE_FFA, 5),
+        ("a rook checking two kings pays +1", ROOK, TWO, MODE_FFA, 1),
         ("a queen checking two kings pays +1", QUEEN, TWO, MODE_FFA, 1),
-        ("a 1-point queen counts as a queen", PQUEEN, TWO, MODE_FFA, 1),
-        ("a rook checking three kings pays +20", ROOK, THREE, MODE_FFA, 20),
+        ("a 1-point queen checking two kings pays +1", PQUEEN, TWO, MODE_FFA,
+         1),
+        ("a rook checking three kings pays +5", ROOK, THREE, MODE_FFA, 5),
         ("a queen checking three kings pays +5", QUEEN, THREE, MODE_FFA, 5),
         ("a single check pays nothing", ROOK, ONE, MODE_FFA, 0),
         ("Teams pays no multi-check bonus", ROOK, THREE, MODE_TEAMS, 0),
@@ -1656,8 +1657,72 @@ def test_ffa_multicheck():
     b.recompute_key()
     py = b.copy()
     py.make(make_move(sq_from_name("g8"), sq_from_name("g7")))
-    check("a dead seat's king is not counted", py.points[RED] == 5,
+    check("a dead seat's king is not counted", py.points[RED] == 1,
           "%d" % py.points[RED])
+
+    def paid(men, *tokens, turn=RED, alive=(1, 1, 1, 1), ck=(0, 0, 0, 0)):
+        """What the last move pays its mover, in Python and in C."""
+        b = position(men, turn=turn, mode=MODE_FFA, alive=alive, ck=ck)
+        for token in tokens[:-1]:
+            b.make(fast.find_legal(b, token))
+        m = fast.find_legal(b, tokens[-1])
+        mover, had = b.turn, b.points[b.turn]
+        got = []
+        if HAVE_C:
+            cb = core.CBoard(b)
+            cb.make(m)
+            got.append(cb.b.points[mover] - had)
+        b.make(m)
+        got.append(b.points[mover] - had)
+        return got[0] if len(set(got)) == 1 else got
+
+    # The knight goes from g7 to h9 and checks Yellow on g11. What else counts
+    # is what its old square does to the lines behind it.
+    men = {"h1": (RED, KING), "a7": (BLUE, KING), "g11": (YELLOW, KING),
+           "n9": (GREEN, KING), "g7": (RED, KNIGHT)}
+    rows = [
+        ("a line opened for the own rook counts",
+         paid(dict(men, k7=(RED, ROOK)), "g7h9"), 1),
+        ("a line opened for another seat's rook counts",
+         paid(dict(men, k7=(GREEN, ROOK)), "g7h9"), 1),
+        ("not for a rook of a seat that is out",
+         paid(dict(men, k7=(GREEN, ROOK)), "g7h9", alive=(1, 1, 1, 0)), 0),
+        ("not for a rook of the king's own seat",
+         paid(dict(men, k7=(BLUE, ROOK)), "g7h9"), 0),
+        ("not for a bishop on a rook's line",
+         paid(dict(men, k7=(RED, BISHOP)), "g7h9"), 0),
+        ("not with another piece in the way",
+         paid(dict(men, k7=(RED, ROOK), c7=(RED, PAWN)), "g7h9"), 0),
+        ("an older check that stays does not count",
+         paid(dict(men, a4=(RED, ROOK)), "g7h9"), 0),
+        ("an older check by the moved piece does",
+         paid({"h1": (RED, KING), "a7": (BLUE, KING), "f11": (YELLOW, KING),
+               "n9": (GREEN, KING), "g7": (RED, QUEEN)}, "g7f7"), 1),
+        ("two lines and the knight are three kings",
+         paid({"h1": (RED, KING), "a7": (BLUE, KING), "g11": (YELLOW, KING),
+               "g4": (GREEN, KING), "g7": (RED, KNIGHT), "k7": (RED, ROOK),
+               "g9": (RED, ROOK)}, "g7h9"), 5),
+        # The rook takes Blue's king on b7 and checks Green on b11. That opens
+        # the g file from Blue's rook on g4 to Yellow on g11.
+        ("a rook of the seat whose king is taken still counts",
+         paid({"h1": (RED, KING), "b7": (BLUE, KING), "g11": (YELLOW, KING),
+               "b11": (GREEN, KING), "g7": (RED, ROOK), "g4": (BLUE, ROOK)},
+              "g7b7"), 21),
+        # Rook k1 lands on i1: file i, and rank 1 over the king's old square.
+        ("a castling rook counts",
+         paid({"h1": (RED, KING), "k1": (RED, ROOK), "e1": (BLUE, KING),
+               "i13": (YELLOW, KING), "n9": (GREEN, KING)}, "h1j1",
+              ck=(1, 0, 0, 0)), 1),
+        # d4xc5 also takes the pawn off d5: the d file and c4-g8 are open.
+        ("en passant opens a line through the pawn it takes",
+         paid({"h1": (RED, KING), "a11": (BLUE, KING), "d13": (YELLOW, KING),
+               "g8": (GREEN, KING), "b5": (BLUE, PAWN), "d4": (RED, PAWN),
+               "d2": (RED, ROOK), "c4": (RED, BISHOP), "k13": (YELLOW, PAWN),
+               "m4": (GREEN, PAWN)}, "b5d5", "k13k12", "m4l4", "d4c5",
+              turn=BLUE), 2),
+    ]
+    check_all("the kings that count for the bonus",
+              [("%s: %r, want %r" % row, row[1] == row[2]) for row in rows])
 
     # attacks_from is new geometry, so it is tied to the scan the rest of the
     # engine already trusts: a square is attacked exactly when some hostile
@@ -1680,29 +1745,59 @@ def test_ffa_multicheck():
     if not HAVE_C:
         return
 
-    # And the two implementations of 8.3 against each other, over every legal
-    # move of sparse boards -- which is where forks actually happen.
-    bad = moves = forks = 0
-    for i in range(40):
-        b = _sparse_ffa(random.Random(30000 + i))
+    # Both implementations against the rule written out: list who attacks which
+    # king before and after the move. A king counts when the moved piece is on
+    # the list, or a piece that was not there before.
+    def attackers(b, me):
+        return {(k, q) for k in range(4) if k != me and b.alive[k]
+                for q in SQUARES if b.sq[q] and fast._hostile(b, b.sq[q], k)
+                and fast.attacks_from(b, q, b.kings[k])}
+
+    rng = random.Random(83)
+    bad, moves, opened, seen = [], 0, 0, [0] * 4
+    while seen[2] < 150 or seen[3] < 5 or opened < 60:
+        b = Board(MODE_FFA)
+        free = rng.sample(SQUARES, 20)
+        for color in range(4):
+            b.sq[free.pop()] = make_piece(color, KING)
+            for _ in range(rng.randrange(1, 4)):
+                b.sq[free.pop()] = make_piece(color, rng.choice(
+                    (KNIGHT, BISHOP, ROOK, QUEEN, PQUEEN)))
+        b.turn = me = rng.randrange(4)
+        b.find_kings()
+        if rng.random() < 0.2:
+            b.alive[(me + 1) % 4] = False
+        b.recompute_key()
+        before = attackers(b, me)
         for m in fast.gen_legal(b):
-            py = b.copy()
-            u = py.make(m)
+            taken = b.sq[mv_to(m)]
+            worth = CAPTURE_POINTS[PC_TYPE[taken]] \
+                if taken and b.alive[PC_COLOR[taken]] else 0
             cb = core.CBoard(b)
             cb.make(m)
+            u = b.make(m)
+            alive, b.alive = b.alive, u[5]
+            after = attackers(b, me)            # a seat this move took counts
+            b.alive = alive
+            after = {(k, q) for k, q in after if b.alive[k]}
+            direct = {k for k, q in after if q == mv_to(m)}
+            kings = direct | {k for k, _q in after - before}
+            want = [0] * 4
+            want[me] = worth + (0, 0, 1, 5)[len(kings)]
+            if not list(b.points) == want == [cb.b.points[k]
+                                              for k in range(4)]:
+                bad.append((b.to_fen4(), move_str(m)))
             moves += 1
-            if list(py.points) != [cb.b.points[k] for k in range(4)]:
-                bad += 1
-            if py._multicheck_points(mv_to(m), b.turn):
-                forks += 1
-            py.unmake(m, u)
+            seen[len(kings)] += 1
+            opened += len(kings) > 1 and len(direct) < len(kings)
+            b.unmake(m, u)
             cb.unmake(m)
-            if list(py.points) != [0, 0, 0, 0]:
-                bad += 1
-    check("Python and C award the same points over %d moves" % moves,
-          bad == 0, "%d disagreements" % bad)
-    check("the sample actually forks", forks > 0,
-          "%d moves scored a multi-check" % forks)
+            if any(b.points) or any(cb.b.points):
+                bad.append("unmake")
+    check("Python and C pay what the rule says over %d moves" % moves,
+          not bad, "%d wrong, %d moves checked two kings, %d three, %d of them "
+          "by an opened line; %r" % (len(bad), seen[2], seen[3], opened,
+                                     bad[:1]))
 
 
 def test_ep_shared_square():

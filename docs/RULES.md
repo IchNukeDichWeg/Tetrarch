@@ -663,14 +663,28 @@ coupling is recorded so the two constants stay linked.
 
 ### 8.3 Multi-check bonuses
 
-| Simultaneous checks | With a queen | With any other piece |
-|---------------------|--------------|----------------------|
-| Two kings | **+1** | **+5** |
-| Three kings | **+5** | **+20** |
+| Kings in check by one move | Points |
+|---|---|
+| Two | **+1** |
+| Three | **+5** |
 
-[cc-terms] and [cc-help] agree. [wb-play] independently confirms the non-queen values
-(+5 / +20). The brief did not mention these; they are worth real material and the eval
-must see them.
+The piece type does not matter. A king counts once, when its player is still in the game and
+one of these is true after the move:
+
+- the piece that moved attacks it, from before the move or not. After castling that is the
+  king or the rook;
+- the move opened a line onto it, en passant also over the square of the pawn it took. The
+  piece behind that line may belong to any player still
+  in the game except the king's own. A player whose king this very move takes still counts.
+
+A check that was there before and simply stays does not count. The bonus goes to the player
+who moved, before the eliminations of that move, so a king that is mated by it counts too.
+
+> [cc-terms], [cc-help] and [wb-play] list +5 and +20 for pieces other than a queen. Play
+> no longer follows that. `Board._multicheck_points` and `ffa_multicheck_points` implement
+> the table above. Until after v11 they paid the listed values, and only for kings the moved
+> piece attacks. FFA results and data from before the change cannot be pooled with later
+> ones, and the FFA nets up to net-ffa3 were trained on the old values.
 
 ### 8.4 Variant knobs (recorded, not implemented in v0)
 
@@ -941,7 +955,7 @@ Tetrarch's own perft numbers for both setups, both modes, to depth 5, are record
 | "rules for capturing an already-dead player's pieces" | They are worth **0** | 9.1 |
 | "A stalemated player is skipped, not drawn" | **Eliminated**, and awarded +20 | 7 |
 | (not mentioned) | Promoted queens are worth **+1**, not +9 | 4.2 |
-| (not mentioned) | Double/triple-check bonuses: +1/+5 queen, +5/+20 other | 8.3 |
+| (not mentioned) | Double/triple-check bonuses: +1/+5 | 8.3 |
 | (not mentioned) | Live king +20, spare king +3 | 8.1 |
 | (not mentioned) | Dead King Walking on resign/timeout | 9.2 |
 | "En passant has a multi-turn lifetime … decaying square" | Correct. Precisely: per-seat, cleared on that seat's next move, 3-ply window | 5.1 |
@@ -966,7 +980,7 @@ Tetrarch's own perft numbers for both setups, both modes, to depth 5, are record
 | 6 | Per-piece capture values rest on chess.com only | Two pages agree verbatim; Wikibook has no table | 8.1 |
 | 7 | Which FEN4 castling array is "kingside" for a king-left seat | **ASSUMPTION: short side.** Only affects chess.com interop | 6.3 |
 | ~~10~~ | ~~Which seat is credited the +20 when a checkmated seat is checked by more than one~~ | **CLOSED** -- the player whose move gave the mate, whichever piece checks. Mates are settled after every move, so that is the nearest live seat walking backwards from the seat to move. `Board.eliminate` and `ffa_award_elimination` both implement it; selftest pins them | 7, 8.2 |
-| 11 | Which piece the §8.3 multi-check bonus is credited to | **ASSUMPTION: the piece that moved.** The rule names one checker -- "with a queen" against "with any other piece" -- so what is counted is the kings the MOVED piece attacks, not every king in check afterwards. A discovered check by a third piece is not covered by the wording at any value, and neither is the rook of a castling move: only the king's destination is tested. Both are left uncredited rather than guessed at. A promoted queen counts as a queen, since the discount exists because a queen forks two lines without moving | 8.3 |
+| ~~11~~ | ~~Which kings the §8.3 bonus counts~~ | **CLOSED** -- those the moved piece attacks and those a line was opened onto, whoever owns the piece behind | 8.3 |
 | 8 | En passant onto an *occupied* skipped square | **ASSUMPTION: one move, captures both**, plain capture suppressed | 5.5 |
 
 Items 7 and 8 are both settled by a minute in a live game

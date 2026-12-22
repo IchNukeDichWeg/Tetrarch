@@ -113,12 +113,8 @@ typedef struct {
  * is unreachable while 9.2 is out of scope. */
 #define FFA_ELIM_POINTS 20
 
-/* RULES.md 8.3, indexed [kings checked - 2][the checker is a queen].
- * A queen forks two lines by standing still, which is why it is paid less. */
-static const uint8_t FFA_MULTICHECK_POINTS[2][2] = {
-    /* two kings   */ { 5, 1 },
-    /* three kings */ { 20, 5 },
-};
+/* RULES.md 8.3, by the number of kings: board.MULTICHECK_POINTS. */
+static const uint8_t FFA_MULTICHECK_POINTS[4] = {0, 0, 1, 5};
 
 static const uint8_t FFA_CAPTURE_POINTS[NTYPE] = {
     1,   /* PAWN   */
@@ -753,7 +749,8 @@ int tt_ffa_capture_points(int ptype)
 int tt_ffa_elim_points(void) { return FFA_ELIM_POINTS; }
 
 /* Defined below, with the ray geometry it needs (§8.3). */
-static int ffa_multicheck_points(const TtBoard *b, int to, int mover);
+static int ffa_multicheck_points(const TtBoard *b, int frm, int to,
+                                 int victim_sq, int rook_to, int mover);
 
 /* What the mover scores for taking `victim`. Dead seats' pieces are worth
  * nothing (9.1) -- they stay on the board as obstacles, and DEAD_UNKNOWN owns
@@ -967,11 +964,17 @@ void tt_make(TtBoard *b, uint32_t m, TtUndo *u)
     if (nn) nn_acc_set_key(key);
     if (oc) occ_key = key;
 
-    /* Last, not with the capture award at the top: 8.3 asks what the moved
-     * piece attacks FROM ITS NEW SQUARE, over the occupancy the move leaves
-     * behind. A capture that opens a line changes the answer. */
+    /* Last, not with the capture award at the top: 8.3 asks what is attacked
+     * over the occupancy the move leaves behind. */
     if (b->mode == MODE_FFA) {
-        int bonus = ffa_multicheck_points(b, to, mover);
+        int rook_to = -1, bonus;
+        if (flag == F_CASTLE_SHORT || flag == F_CASTLE_LONG)
+            rook_to = P.castle[mover][P.king_home[mover][0] == frm ? 0 : 1]
+                              [flag == F_CASTLE_SHORT ? 0 : 1][C_ROOK_TO];
+        /* A seat whose king the move took is still counted as an attacker. */
+        if (u->out) b->alive[u->out - 1] = 1;
+        bonus = ffa_multicheck_points(b, frm, to, victim_sq, rook_to, mover);
+        if (u->out) b->alive[u->out - 1] = 0;
         if (bonus) {
             u->scored = (uint8_t)(u->scored + bonus);
             b->points[mover] = (uint16_t)(b->points[mover] + bonus);
@@ -1145,34 +1148,47 @@ static int piece_attacks(const TtBoard *b, int src, int dst)
     return 1;
 }
 
-/* 8.3: the bonus for a move that checks more than one king at once.
- *
- * The rule names ONE checking piece -- "with a queen" against "with any other
- * piece" -- so what is counted is the kings the MOVED piece attacks, not every
- * king that happens to be in check after the move. A discovered check by some
- * third piece is not covered by the wording at any value, and no source
- * settles it; recorded as open item 11 rather than guessed at.
- *
- * A promoted queen counts as a queen: the discount exists because a queen
- * forks two lines without moving, and a 1-point queen forks identically.
- *
- * Only the destination square is tested, so a castling rook that lands on a
- * double check goes uncredited. Same reason: the rule names one piece, and
- * which of the two a castle counts as is not written down anywhere.
- *
- * Dead seats are skipped. Their kings stay on the board (§9.1) and b->kings
- * still points at them, so without this a seat could be paid for "checking" a
- * king that left the game.
- */
-static int ffa_multicheck_points(const TtBoard *b, int to, int mover)
+/* Has the move opened a line onto the king on `k`, through the square `hole`
+ * it left empty? The first piece behind the hole has to be a slider of that
+ * direction, of any seat still in the game but the king's own. */
+static int line_opened(const TtBoard *b, int k, int hole, int owner)
 {
-    int seat, checked = 0, missed = 0, queenish, type;
+    int step = ray_step[k][hole], t, p, type;
+    if (!step) return 0;
+    for (t = (k + step) & 255; t != hole; t = (t + step) & 255)
+        if (b->sq[t]) return 0;
+    do t = (t + step) & 255; while (P.valid[t] && !b->sq[t]);
+    if (!P.valid[t]) return 0;
+    p = b->sq[t];
+    if (P.pc_color[p] == owner || P.pc_color[p] >= 4
+        || !b->alive[P.pc_color[p]]) return 0;
+    type = P.pc_type[p];
+    return type == QUEEN || type == PQUEEN
+        || type == (is_diag(step) ? BISHOP : ROOK);
+}
+
+/* 8.3: the bonus for a move that leaves more than one king in check.
+ *
+ * A king counts when the moved piece attacks it, from before the move or not,
+ * or when the move opened a line onto it, whoever owns the piece behind. An
+ * older check that simply stays does not count. A line can open only through
+ * a square that is empty now: `frm`, and `victim_sq` after en passant (-1
+ * otherwise). `rook_to` is where a castling rook landed, else -1.
+ *
+ * Seats that are out are skipped. Their kings stay on the board (9.1) and
+ * b->kings still points at them.
+ */
+static int ffa_multicheck_points(const TtBoard *b, int frm, int to,
+                                 int victim_sq, int rook_to, int mover)
+{
+    int seat, checked = 0, missed = 0;
     if (b->mode != MODE_FFA) return 0;
-    type = P.pc_type[b->sq[to]];
     for (seat = 0; seat < 4; seat++) {
         int k = b->kings[seat];
         if (seat == mover || !b->alive[seat] || k < 0) continue;
-        if (piece_attacks(b, to, k)) checked++;
+        if (piece_attacks(b, to, k) || line_opened(b, k, frm, seat)
+            || (victim_sq >= 0 && line_opened(b, k, victim_sq, seat))
+            || (rook_to >= 0 && piece_attacks(b, rook_to, k))) checked++;
         /* There are at most three other kings, so two misses leave one hit
          * at most, and only two or more pays. Nearly every move hits no king
          * at all, so this skips the third test on nearly every make without
@@ -1181,9 +1197,7 @@ static int ffa_multicheck_points(const TtBoard *b, int to, int mover)
          * instructions): the gather cost more than the test it saved. */
         else if (++missed == 2) return 0;
     }
-    if (checked < 2) return 0;
-    queenish = (type == QUEEN || type == PQUEEN);
-    return FFA_MULTICHECK_POINTS[checked - 2][queenish];
+    return FFA_MULTICHECK_POINTS[checked];
 }
 
 

@@ -131,6 +131,24 @@ def attacks_from(b, src, dst):
     return False
 
 
+def line_opened(b, king, hole, owner):
+    """Does a slider attack `king` through `hole`, a square the last move left
+    empty? §8.3 counts such a check for the seat that moved. The slider may
+    belong to any seat still in the game but `owner`, whose king it is.
+    """
+    for d in QUEEN_DIRS:
+        t, passed = (king + d) & 255, False
+        while VALID[t] and not b.sq[t]:
+            passed = passed or t == hole
+            t = (t + d) & 255
+        if passed:
+            p = b.sq[t] if VALID[t] else 0
+            return bool(p) and _hostile(b, p, owner) and (
+                PC_TYPE[p] in QUEENISH
+                or PC_TYPE[p] == (ROOK if d in ORTHO else BISHOP))
+    return False
+
+
 def in_check(b, color):
     king = b.kings[color]
     if king < 0:
