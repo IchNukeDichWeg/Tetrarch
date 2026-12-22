@@ -202,8 +202,10 @@ def main():
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
-    if not core.available():
-        print("book.py needs the C core: run ./setup.sh", file=sys.stderr)
+    try:
+        core.load()
+    except (core.CoreUnavailable, OSError) as exc:
+        print("book.py needs the C core: %s" % exc, file=sys.stderr)
         return 1
     if args.net and not os.path.exists(args.net):
         ap.error("no such net: %s" % args.net)

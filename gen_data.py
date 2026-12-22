@@ -362,6 +362,14 @@ def main():
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
+    # Asked here and not first in the workers: a Pool whose initialiser raises
+    # starts a new worker for each one that died, for ever.
+    try:
+        core.load()
+    except (core.CoreUnavailable, OSError) as exc:
+        print("gen_data.py needs the C core: %s" % exc, file=sys.stderr)
+        return 1
+
     # Create the parent directory rather than dying on it. Failing after the
     # banner has printed reads like the run started and then crashed.
     parent = os.path.dirname(os.path.abspath(args.out))

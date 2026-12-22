@@ -312,8 +312,15 @@ for src in "$ROOT"/src/c/*.c; do
     # next `python3 selftest.py` silently measures code that is no longer in
     # src/c/. Better to have nothing than to have yesterday's engine.
     rm -f "$out"
+    # The library carries the hash of its own source, and core.load() refuses
+    # one that does not match: an edit or a pull without a rebuild would
+    # otherwise run, and measure, the engine of before.
+    # write, not print: a Windows python would end the line with \r\n.
+    src_id=$(python3 -c 'import hashlib, sys
+sys.stdout.write(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$src")
     # shellcheck disable=SC2086
-    "$CC" $CFLAGS_COMMON $ARCHFLAG $SEMFLAG "$src" -o "$out" -lm
+    "$CC" $CFLAGS_COMMON $ARCHFLAG $SEMFLAG -DTT_SRC_ID="\"$src_id\"" \
+        "$src" -o "$out" -lm
     built=$((built + 1))
 done
 [ "$built" -eq 0 ] && say "no C sources under src/c/ yet"

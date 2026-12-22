@@ -96,6 +96,7 @@ from tetrarch.board import (
     Board, start_board, rotate, SETUPS, DEFAULT_SETUP, MODE_TEAMS, MODE_FFA,
     move_str, SEAT_NAMES,
 )
+from tetrarch import core
 from tetrarch import movegen as gen
 from tetrarch import game
 from tetrarch.game import ffa_score
@@ -1276,6 +1277,10 @@ def main():
         "hash": args.hash,
         "workers": nproc,
         "tetrarch_git": _git_head(),
+        # Which C source this tree's library was built from. The commit above
+        # does not say it: the tree can hold uncommitted changes. An engine
+        # that runs from another tree has its own library, not named here.
+        "tetrarch_src": _library_id(),
     }) + "\n")
     log.flush()
 
@@ -1377,6 +1382,14 @@ def _git_head():
         return out.stdout.strip() or None if out.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+def _library_id():
+    """The source hash of the C library that engines of this tree load."""
+    try:
+        return core.library_id() or None
+    except (core.CoreUnavailable, OSError):
+        return None         # both engines can be somebody else's
 
 
 def _free_path(path):

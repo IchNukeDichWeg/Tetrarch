@@ -31,7 +31,8 @@ echo "cc        src/c/tetrarch.c -> tetrarch.dll (x86-64, AVX2)"
 
 # every tt_* the binding resolves must be in the export table
 "$OBJDUMP" -p "$DLL" | awk '/Ordinal Base/,0' | grep -oE '\btt_[a-z_0-9]+' | sort -u > "$OUT/have"
-grep -oE 'lib\.[a-z_0-9]+' "$ROOT/tetrarch/core.py" | sed 's/^lib\.//' | sort -u > "$OUT/want"
+# core.py names them itself: a grep for lib.xxx missed the ones it builds from a string.
+( cd "$ROOT" && python3 -c 'from tetrarch import core; print("\n".join(core.symbols()))' ) | sort -u > "$OUT/want"
 missing=$(comm -23 "$OUT/want" "$OUT/have")
 
 if [ -n "$missing" ]; then

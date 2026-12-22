@@ -187,6 +187,13 @@ static void eval_cache_clear(void);
 
 /* --- introspection, so the binding can assert layout agreement ---------- */
 
+/* setup.sh passes the sha256 of this file, and core.load() refuses a library
+ * whose source has changed since. Empty for a build by hand. */
+#ifndef TT_SRC_ID
+#define TT_SRC_ID ""
+#endif
+const char *tt_src_id(void) { return TT_SRC_ID; }
+
 int tt_params_size(void) { return (int)sizeof(TtParams); }
 int tt_board_size(void) { return (int)sizeof(TtBoard); }
 int tt_undo_size(void) { return (int)sizeof(TtUndo); }

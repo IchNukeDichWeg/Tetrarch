@@ -21,7 +21,7 @@ all: build
 build:
 	./setup.sh --no-test
 
-test:
+test: build
 	python3 selftest.py
 
 # What an edit to src/c/ actually needs to hear: both perfts and the C-core

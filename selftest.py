@@ -50,7 +50,13 @@ from tetrarch import search
 from tetrarch import game
 from tetrarch import pgn4
 
-HAVE_C = core.available()
+# Not core.available(): a library that is missing and one that is stale need
+# different answers, and the reason says which it is.
+try:
+    core.load()
+    HAVE_C, CORE_ERROR = True, ""
+except (core.CoreUnavailable, OSError) as _exc:
+    HAVE_C, CORE_ERROR = False, str(_exc)
 
 # A directory of this run's own, not the shared temp dir. Every scratch file
 # below has a fixed name, and two selftests running at once (two checkouts on
@@ -860,7 +866,7 @@ def test_perft(depth=4, workers=1):
 def test_c_core(deep=False):
     section("C core agreement (Phase 2 gate)")
     if not HAVE_C:
-        check("C core is built", False, "run ./setup.sh")
+        check("C core is built", False, CORE_ERROR)
         return
     import ctypes
     lib = core.load()
@@ -966,7 +972,7 @@ def test_rotation():
 def test_eval():
     section("throwaway eval (deleted at Phase 4)")
     if not HAVE_C:
-        check("C core is built", False, "run ./setup.sh")
+        check("C core is built", False, CORE_ERROR)
         return
     # Both toggle states: the shipped default AND the one being measured. A
     # comparison that only covers the state nobody is running is no gate.
@@ -1170,7 +1176,7 @@ def _minimax_job(index):
 def test_search(workers=1):
     section("search (Phase 3 gate)")
     if not HAVE_C:
-        check("C core is built", False, "run ./setup.sh")
+        check("C core is built", False, CORE_ERROR)
         return
 
     # Killers are CONFIRMED into the default (+50.42 +/- 6.41, docs/AB.md).
@@ -2479,7 +2485,7 @@ def _points_goal_job(index):
 def test_ffa_points_toggles(workers):
     section("FFAPointsGoal and FFARepPoints (7, 10.2)")
     if not HAVE_C:
-        check("C core is built", False, "run ./setup.sh")
+        check("C core is built", False, CORE_ERROR)
         return
     check("both default on", core.ffa_points_goal_enabled()
           and core.ffa_rep_points_enabled())
@@ -2633,7 +2639,7 @@ FFA_LMP_FALSE_MATE = (
 def test_search_toggles():
     section("search toggles (each at the default its A/B gave it)")
     if not HAVE_C:
-        check("C core is built", False, "run ./setup.sh")
+        check("C core is built", False, CORE_ERROR)
         return
     import bench
     import uci
@@ -2943,7 +2949,7 @@ def _has_elimination(b, depth):
 def test_ffa_search(workers=1):
     section("FFA paranoid search (7)")
     if not HAVE_C:
-        check("C core is built", False, "run ./setup.sh")
+        check("C core is built", False, CORE_ERROR)
         return
 
     # The oracle reproduces the leaf eval through the C core, so both sides
@@ -3096,7 +3102,7 @@ def test_ffa_search(workers=1):
 def test_net_bundle():
     section("per-setup net bundle")
     if not HAVE_C:
-        check("C core is built", False, "run ./setup.sh")
+        check("C core is built", False, CORE_ERROR)
         return
     import uci as uci_mod
 
@@ -3239,7 +3245,7 @@ def test_net_bundle():
 def test_net_versions():
     section("net format versions")
     if not HAVE_C:
-        check("C core is built", False, "run ./setup.sh")
+        check("C core is built", False, CORE_ERROR)
         return
     from tetrarch import nnue as N
 
@@ -3294,7 +3300,7 @@ def test_net_versions():
 def test_repetition():
     section("repetition (10.2)")
     if not HAVE_C:
-        check("C core is built", False, "run ./setup.sh")
+        check("C core is built", False, CORE_ERROR)
         return
 
     # The search cannot be caught repeating by simply searching deeper: all
@@ -3475,7 +3481,7 @@ def test_repetition():
 def test_see():
     section("static exchange evaluation")
     if not HAVE_C:
-        check("C core is built", False, "run ./setup.sh")
+        check("C core is built", False, CORE_ERROR)
         return
 
     def pos(extra, turn=RED):
@@ -3587,7 +3593,7 @@ def test_see():
 def test_book():
     section("opening book (book.py)")
     if not HAVE_C:
-        check("C core is built", False, "run ./setup.sh")
+        check("C core is built", False, CORE_ERROR)
         return
     import book as book_mod
 
@@ -4182,7 +4188,7 @@ def test_uci_ffa_replay():
 def test_ffa_data():
     section("FFA data generation and training")
     if not HAVE_C:
-        check("C core is built", False, "run ./setup.sh")
+        check("C core is built", False, CORE_ERROR)
         return
     import gen_data
     import train as train_mod
@@ -5791,6 +5797,64 @@ def test_match_strict():
     core.unload_net()
 
 
+def test_stale_library():
+    section("a library that is not built from the source beside it is refused")
+    if not HAVE_C:
+        return
+    import subprocess
+    root = os.path.dirname(os.path.abspath(__file__))
+    edited = os.path.join(SCRATCH, "edited.c")
+    with open(core.SRC_PATH, "rb") as handle:
+        source = handle.read()
+    with open(edited, "wb") as handle:
+        handle.write(source + b"\n")
+    code = ("import sys\n"
+            "from tetrarch import core\n"
+            "core.SRC_PATH = sys.argv[1]\n"
+            "core.load()\n"
+            "print('loaded')\n")
+    # TETRARCH_LIB names another build on purpose, so it is not checked. Here
+    # it names the same file, to change nothing but the check.
+    plain = {k: v for k, v in os.environ.items() if k != "TETRARCH_LIB"}
+    built = os.path.join(root, "build", core._LIBNAME)
+    got = {}
+    for name, path, env in (
+            ("own source", core.SRC_PATH, plain),
+            ("edited source", edited, plain),
+            ("no source", os.path.join(SCRATCH, "no-such.c"), plain),
+            ("edited source, library named", edited,
+             dict(plain, TETRARCH_LIB=built))):
+        run = subprocess.run([sys.executable, "-c", code, path], cwd=root,
+                             env=env, capture_output=True, text=True)
+        got[name] = ("loaded" if run.returncode == 0
+                     else "stale" if "is stale" in run.stderr else run.stderr)
+    check("only an edited source is refused",
+          got == {"own source": "loaded", "edited source": "stale",
+                  "no source": "loaded",
+                  "edited source, library named": "loaded"}, repr(got))
+
+    class Older(core._Names):
+        """A library from before the hash."""
+
+        def __getattr__(self, name):
+            if name == "tt_src_id":
+                raise AttributeError(name)
+            return super().__getattr__(name)
+
+    core._declare(Older())
+    check("a named build from before the hash is accepted, as one without it",
+          core._id_of(Older()) == "")
+    import re
+    with open(core.__file__) as handle:
+        used = set(re.findall(r"\.(tt_[a-z_0-9]+)", handle.read()))
+    names = core.symbols()
+    check("the Windows check asks for every function, the built names too",
+          "tt_set_null_move" in names and "tt_search" in names
+          and all(hasattr(core.load(), n) for n in names)
+          and used <= set(names),
+          "%d names, not declared: %s" % (len(names), used - set(names)))
+
+
 def test_protocol_inputs():
     section("inputs the protocol must not act on")
     if not HAVE_C:
@@ -6494,6 +6558,7 @@ def main():
     run(test_match_log_header)
     run(test_protocol_contracts)
     run(test_match_strict)
+    run(test_stale_library)
     run(test_protocol_inputs)
     run(test_bench_tooling)
     if args.crosscheck:

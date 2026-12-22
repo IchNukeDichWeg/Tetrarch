@@ -13,6 +13,7 @@ The library is located relative to this file, never from a hardcoded path.
 """
 
 import ctypes
+import hashlib
 import os
 import sys
 
@@ -205,8 +206,173 @@ def build_params():
     return p
 
 
+def _declare(lib):
+    """Give ctypes the types of every function the binding calls."""
+    lib.tt_params_size.restype = ctypes.c_int
+    lib.tt_board_size.restype = ctypes.c_int
+    lib.tt_ready.restype = ctypes.c_int
+    lib.tt_init.argtypes = [ctypes.POINTER(TtParams)]
+    lib.tt_perft.restype = ctypes.c_uint64
+    lib.tt_perft.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int]
+    lib.tt_gen_legal.restype = ctypes.c_int
+    lib.tt_gen_legal.argtypes = [ctypes.POINTER(TtBoard),
+                                 ctypes.POINTER(ctypes.c_uint32)]
+    lib.tt_gen_pseudo.restype = ctypes.c_int
+    lib.tt_gen_pseudo.argtypes = [ctypes.POINTER(TtBoard),
+                                  ctypes.POINTER(ctypes.c_uint32)]
+    lib.tt_gen_split_disagreements.restype = ctypes.c_int
+    lib.tt_gen_split_disagreements.argtypes = [ctypes.POINTER(TtBoard)]
+    lib.tt_recompute_key.restype = ctypes.c_uint64
+    lib.tt_recompute_key.argtypes = [ctypes.POINTER(TtBoard)]
+    lib.tt_is_attacked.restype = ctypes.c_int
+    lib.tt_is_attacked.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int,
+                                   ctypes.c_int]
+    lib.tt_key_check.restype = ctypes.c_uint64
+    lib.tt_key_check.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int]
+    lib.tt_eval.restype = ctypes.c_int32
+    lib.tt_eval.argtypes = [ctypes.POINTER(TtBoard)]
+    lib.tt_alloc.restype = ctypes.c_int
+    lib.tt_alloc.argtypes = [ctypes.c_int]
+    lib.tt_size.restype = ctypes.c_uint64
+    lib.tt_result_size.restype = ctypes.c_int
+    lib.tt_search.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int,
+                              ctypes.c_uint64, ctypes.POINTER(TtResult)]
+    lib.tt_nnue_dims.argtypes = [ctypes.POINTER(ctypes.c_int32)]
+    lib.tt_load_net.restype = ctypes.c_int
+    lib.tt_load_net.argtypes = [ctypes.POINTER(TtNetView)]
+    lib.tt_pv.restype = ctypes.c_int
+    lib.tt_pv.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_uint32,
+                          ctypes.POINTER(ctypes.c_uint32), ctypes.c_int]
+    lib.tt_set_mobility.argtypes = [ctypes.c_int]
+    lib.tt_get_mobility.restype = ctypes.c_int
+    lib.tt_net_loaded.restype = ctypes.c_int
+    lib.tt_nnue_acc_matches.restype = ctypes.c_int
+    lib.tt_nnue_acc_matches.argtypes = [ctypes.POINTER(TtBoard)]
+    lib.tt_undo_size.restype = ctypes.c_int
+    lib.tt_make.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_uint32,
+                            ctypes.c_void_p]
+    lib.tt_unmake.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_uint32,
+                              ctypes.c_void_p]
+    lib.tt_set_killers.argtypes = [ctypes.c_int]
+    lib.tt_get_killers.restype = ctypes.c_int
+    lib.tt_set_history.argtypes = [ctypes.c_int]
+    lib.tt_get_history.restype = ctypes.c_int
+    lib.tt_set_rep_history.argtypes = [ctypes.POINTER(ctypes.c_uint64),
+                                       ctypes.c_int]
+    lib.tt_clear.argtypes = []
+    lib.tt_unload_net.argtypes = []
+    lib.tt_set_rep_detect.argtypes = [ctypes.c_int]
+    lib.tt_set_see_order.argtypes = [ctypes.c_int]
+    lib.tt_get_see_order.restype = ctypes.c_int
+    lib.tt_set_see_prune.argtypes = [ctypes.c_int]
+    lib.tt_get_see_prune.restype = ctypes.c_int
+    lib.tt_see.restype = ctypes.c_int32
+    lib.tt_see.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_uint32]
+    lib.tt_legality_disagreements.restype = ctypes.c_int
+    lib.tt_legality_disagreements.argtypes = [ctypes.POINTER(TtBoard)]
+    for name in ("tt_ffa_next_mated", "tt_ffa_elimination_faults"):
+        getattr(lib, name).restype = ctypes.c_int
+        getattr(lib, name).argtypes = [ctypes.POINTER(TtBoard)]
+    lib.tt_ffa_check_disagreements.restype = ctypes.c_int
+    lib.tt_ffa_check_disagreements.argtypes = [ctypes.POINTER(TtBoard),
+                                               ctypes.c_int]
+    lib.tt_search_makes.restype = ctypes.c_uint64
+    lib.tt_search_evals.restype = ctypes.c_uint64
+    lib.tt_search_gens.restype = ctypes.c_uint64
+    lib.tt_bench_eval.restype = ctypes.c_double
+    lib.tt_bench_eval.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int]
+    lib.tt_bench_nnue_stage.restype = ctypes.c_double
+    lib.tt_bench_nnue_stage.argtypes = [ctypes.POINTER(TtBoard),
+                                        ctypes.c_int, ctypes.c_int,
+                                        ctypes.c_int]
+    lib.tt_bench_gen.restype = ctypes.c_double
+    lib.tt_bench_gen.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int,
+                                 ctypes.c_int]
+    lib.tt_bench_makeunmake.restype = ctypes.c_double
+    lib.tt_bench_makeunmake.argtypes = [ctypes.POINTER(TtBoard),
+                                        ctypes.c_int]
+    lib.tt_get_rep_detect.restype = ctypes.c_int
+    lib.tt_set_pvs.argtypes = [ctypes.c_int]
+    lib.tt_get_pvs.restype = ctypes.c_int
+    lib.tt_set_lmr.argtypes = [ctypes.c_int]
+    lib.tt_get_lmr.restype = ctypes.c_int
+    lib.tt_set_lmr_params.argtypes = [ctypes.c_int, ctypes.c_int]
+    lib.tt_set_lazy_eval.argtypes = [ctypes.c_int]
+    lib.tt_get_lazy_eval.restype = ctypes.c_int
+    lib.tt_set_lmp.argtypes = [ctypes.c_int]
+    lib.tt_get_lmp.restype = ctypes.c_int
+    lib.tt_set_lmp_params.argtypes = [ctypes.c_int, ctypes.c_int]
+    lib.tt_set_qs_evasions.argtypes = [ctypes.c_int]
+    lib.tt_set_root_hint.argtypes = [ctypes.c_uint32]
+    for name in ("null_move", "rfp", "ffa_killers", "ffa_lmr", "ffa_lmp",
+                 "ffa_points_goal", "ffa_rep_points",
+                 "ffa_mate_at_once"):
+        getattr(lib, "tt_set_" + name).argtypes = [ctypes.c_int]
+        getattr(lib, "tt_get_" + name).restype = ctypes.c_int
+    lib.tt_set_null_params.argtypes = [ctypes.c_int, ctypes.c_int]
+    lib.tt_set_rfp_params.argtypes = [ctypes.c_int, ctypes.c_int]
+    lib.tt_get_qs_evasions.restype = ctypes.c_int
+    lib.tt_divide.restype = ctypes.c_int
+    lib.tt_divide.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int,
+                              ctypes.POINTER(ctypes.c_uint32),
+                              ctypes.POINTER(ctypes.c_uint64)]
+    for name in ("tt_ffa_capture_points", "tt_ffa_elim_points",
+                 "tt_get_ffa_tt"):
+        getattr(lib, name).restype = ctypes.c_int
+    lib.tt_set_ffa_tt.argtypes = [ctypes.c_int]
+    # A named build may be older than this function; load() refuses build/'s.
+    if hasattr(lib, "tt_src_id"):
+        lib.tt_src_id.restype = ctypes.c_char_p
+
+
+#: The C source the library is built from. A tree without it is not checked.
+SRC_PATH = os.path.join(os.path.dirname(_HERE), "src", "c", "tetrarch.c")
+
+
+def source_id():
+    """sha256 of the C source, as setup.sh writes it into the library."""
+    try:
+        with open(SRC_PATH, "rb") as handle:
+            return hashlib.sha256(handle.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def library_id():
+    """The source hash that the loaded library carries, "" when it has none: a
+    build by hand, or one from before the hash."""
+    return _id_of(load())
+
+
+def _id_of(lib):
+    return lib.tt_src_id().decode() if hasattr(lib, "tt_src_id") else ""
+
+
+class _Names:
+    """Stands in for the library and notes each name that is looked up."""
+
+    def __init__(self):
+        self.names = set()
+
+    def __getattr__(self, name):
+        self.names.add(name)
+        return type("Symbol", (), {})()
+
+
+def symbols():
+    """Every function the binding needs, for win-crosscheck.sh. Taken from
+    _declare itself, so a name built from a string cannot be missed."""
+    seen = _Names()
+    _declare(seen)
+    return sorted(seen.names)
+
+
 def load(path=None):
-    """Load and initialise the C core. Idempotent; raises if unavailable."""
+    """Load and initialise the C core. Idempotent; raises if unavailable.
+
+    The library in build/ has to come from the source beside it. One that is
+    named, by `path` or by TETRARCH_LIB, is meant to differ and is not checked.
+    """
     global _lib
     if _lib is not None:
         return _lib
@@ -222,115 +388,14 @@ def load(path=None):
     # inside a worker process, which reads like a code bug rather than a
     # stale build.
     try:
-
-        lib.tt_params_size.restype = ctypes.c_int
-        lib.tt_board_size.restype = ctypes.c_int
-        lib.tt_ready.restype = ctypes.c_int
-        lib.tt_init.argtypes = [ctypes.POINTER(TtParams)]
-        lib.tt_perft.restype = ctypes.c_uint64
-        lib.tt_perft.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int]
-        lib.tt_gen_legal.restype = ctypes.c_int
-        lib.tt_gen_legal.argtypes = [ctypes.POINTER(TtBoard),
-                                     ctypes.POINTER(ctypes.c_uint32)]
-        lib.tt_gen_pseudo.restype = ctypes.c_int
-        lib.tt_gen_pseudo.argtypes = [ctypes.POINTER(TtBoard),
-                                      ctypes.POINTER(ctypes.c_uint32)]
-        lib.tt_gen_split_disagreements.restype = ctypes.c_int
-        lib.tt_gen_split_disagreements.argtypes = [ctypes.POINTER(TtBoard)]
-        lib.tt_recompute_key.restype = ctypes.c_uint64
-        lib.tt_recompute_key.argtypes = [ctypes.POINTER(TtBoard)]
-        lib.tt_is_attacked.restype = ctypes.c_int
-        lib.tt_is_attacked.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int,
-                                       ctypes.c_int]
-        lib.tt_key_check.restype = ctypes.c_uint64
-        lib.tt_key_check.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int]
-        lib.tt_eval.restype = ctypes.c_int32
-        lib.tt_eval.argtypes = [ctypes.POINTER(TtBoard)]
-        lib.tt_alloc.restype = ctypes.c_int
-        lib.tt_alloc.argtypes = [ctypes.c_int]
-        lib.tt_size.restype = ctypes.c_uint64
-        lib.tt_result_size.restype = ctypes.c_int
-        lib.tt_search.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int,
-                                  ctypes.c_uint64, ctypes.POINTER(TtResult)]
-        lib.tt_nnue_dims.argtypes = [ctypes.POINTER(ctypes.c_int32)]
-        lib.tt_load_net.restype = ctypes.c_int
-        lib.tt_load_net.argtypes = [ctypes.POINTER(TtNetView)]
-        lib.tt_pv.restype = ctypes.c_int
-        lib.tt_pv.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_uint32,
-                              ctypes.POINTER(ctypes.c_uint32), ctypes.c_int]
-        lib.tt_set_mobility.argtypes = [ctypes.c_int]
-        lib.tt_get_mobility.restype = ctypes.c_int
-        lib.tt_net_loaded.restype = ctypes.c_int
-        lib.tt_nnue_acc_matches.restype = ctypes.c_int
-        lib.tt_nnue_acc_matches.argtypes = [ctypes.POINTER(TtBoard)]
-        lib.tt_undo_size.restype = ctypes.c_int
-        lib.tt_make.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_uint32,
-                                ctypes.c_void_p]
-        lib.tt_unmake.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_uint32,
-                                  ctypes.c_void_p]
-        lib.tt_set_killers.argtypes = [ctypes.c_int]
-        lib.tt_get_killers.restype = ctypes.c_int
-        lib.tt_set_history.argtypes = [ctypes.c_int]
-        lib.tt_get_history.restype = ctypes.c_int
-        lib.tt_set_rep_history.argtypes = [ctypes.POINTER(ctypes.c_uint64),
-                                           ctypes.c_int]
-        lib.tt_clear.argtypes = []
-        lib.tt_unload_net.argtypes = []
-        lib.tt_set_rep_detect.argtypes = [ctypes.c_int]
-        lib.tt_set_see_order.argtypes = [ctypes.c_int]
-        lib.tt_get_see_order.restype = ctypes.c_int
-        lib.tt_set_see_prune.argtypes = [ctypes.c_int]
-        lib.tt_get_see_prune.restype = ctypes.c_int
-        lib.tt_see.restype = ctypes.c_int32
-        lib.tt_see.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_uint32]
-        lib.tt_legality_disagreements.restype = ctypes.c_int
-        lib.tt_legality_disagreements.argtypes = [ctypes.POINTER(TtBoard)]
-        for name in ("tt_ffa_next_mated", "tt_ffa_elimination_faults"):
-            getattr(lib, name).restype = ctypes.c_int
-            getattr(lib, name).argtypes = [ctypes.POINTER(TtBoard)]
-        lib.tt_ffa_check_disagreements.restype = ctypes.c_int
-        lib.tt_ffa_check_disagreements.argtypes = [ctypes.POINTER(TtBoard),
-                                                   ctypes.c_int]
-        lib.tt_search_makes.restype = ctypes.c_uint64
-        lib.tt_search_evals.restype = ctypes.c_uint64
-        lib.tt_search_gens.restype = ctypes.c_uint64
-        lib.tt_bench_eval.restype = ctypes.c_double
-        lib.tt_bench_eval.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int]
-        lib.tt_bench_nnue_stage.restype = ctypes.c_double
-        lib.tt_bench_nnue_stage.argtypes = [ctypes.POINTER(TtBoard),
-                                            ctypes.c_int, ctypes.c_int,
-                                            ctypes.c_int]
-        lib.tt_bench_gen.restype = ctypes.c_double
-        lib.tt_bench_gen.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int,
-                                     ctypes.c_int]
-        lib.tt_bench_makeunmake.restype = ctypes.c_double
-        lib.tt_bench_makeunmake.argtypes = [ctypes.POINTER(TtBoard),
-                                            ctypes.c_int]
-        lib.tt_get_rep_detect.restype = ctypes.c_int
-        lib.tt_set_pvs.argtypes = [ctypes.c_int]
-        lib.tt_get_pvs.restype = ctypes.c_int
-        lib.tt_set_lmr.argtypes = [ctypes.c_int]
-        lib.tt_get_lmr.restype = ctypes.c_int
-        lib.tt_set_lmr_params.argtypes = [ctypes.c_int, ctypes.c_int]
-        lib.tt_set_lazy_eval.argtypes = [ctypes.c_int]
-        lib.tt_get_lazy_eval.restype = ctypes.c_int
-        lib.tt_set_lmp.argtypes = [ctypes.c_int]
-        lib.tt_get_lmp.restype = ctypes.c_int
-        lib.tt_set_lmp_params.argtypes = [ctypes.c_int, ctypes.c_int]
-        lib.tt_set_qs_evasions.argtypes = [ctypes.c_int]
-        lib.tt_set_root_hint.argtypes = [ctypes.c_uint32]
-        for name in ("null_move", "rfp", "ffa_killers", "ffa_lmr", "ffa_lmp",
-                     "ffa_points_goal", "ffa_rep_points",
-                     "ffa_mate_at_once"):
-            getattr(lib, "tt_set_" + name).argtypes = [ctypes.c_int]
-            getattr(lib, "tt_get_" + name).restype = ctypes.c_int
-        lib.tt_set_null_params.argtypes = [ctypes.c_int, ctypes.c_int]
-        lib.tt_set_rfp_params.argtypes = [ctypes.c_int, ctypes.c_int]
-        lib.tt_get_qs_evasions.restype = ctypes.c_int
-        lib.tt_divide.restype = ctypes.c_int
-        lib.tt_divide.argtypes = [ctypes.POINTER(TtBoard), ctypes.c_int,
-                                  ctypes.POINTER(ctypes.c_uint32),
-                                  ctypes.POINTER(ctypes.c_uint64)]
+        _declare(lib)
+        if path is None and not os.environ.get("TETRARCH_LIB"):
+            built, source = _id_of(lib), source_id()
+            if source is not None and built != source:
+                raise CoreUnavailable(
+                    "%s is stale: src/c/tetrarch.c is not the source it was "
+                    "built from -- run ./setup.sh --no-test to rebuild"
+                    % os.path.basename(lib_path))
 
         # Layout agreement. A silent mismatch here would misread every field.
         if lib.tt_params_size() != ctypes.sizeof(TtParams):
