@@ -235,6 +235,8 @@ def load(path=None):
         lib.tt_gen_pseudo.restype = ctypes.c_int
         lib.tt_gen_pseudo.argtypes = [ctypes.POINTER(TtBoard),
                                       ctypes.POINTER(ctypes.c_uint32)]
+        lib.tt_gen_split_disagreements.restype = ctypes.c_int
+        lib.tt_gen_split_disagreements.argtypes = [ctypes.POINTER(TtBoard)]
         lib.tt_recompute_key.restype = ctypes.c_uint64
         lib.tt_recompute_key.argtypes = [ctypes.POINTER(TtBoard)]
         lib.tt_is_attacked.restype = ctypes.c_int

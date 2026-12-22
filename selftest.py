@@ -3179,6 +3179,28 @@ def test_book():
     os.remove(path)
 
 
+def test_split_generator():
+    section("captures-only generation agrees with the full list")
+    if not HAVE_C:
+        return
+    import ctypes
+    lib = core.load()
+    rng, bad, seen, special = random.Random(5), 0, 0, 0
+    for _ in range(2000):
+        b = random_position(rng)
+        cb = core.to_c(b)
+        bad += lib.tt_gen_split_disagreements(ctypes.byref(cb))
+        moves = core.gen_pseudo(b)
+        seen += len(moves)
+        # flag 2 is en passant, bits 20-22 the promotion piece
+        special += sum(1 for m in moves
+                       if ((m >> 16) & 15) == 2 or (m >> 20) & 7)
+    check("the split generator gives the same moves at the same places",
+          bad == 0 and special > 0,
+          "%d disagreements over %d moves, %d en passant or promotion"
+          % (bad, seen, special))
+
+
 def test_nnue():
     section("NNUE features and net format (Phase 4)")
     from tetrarch import nnue
@@ -5524,6 +5546,7 @@ def main():
     run(test_repetition)
     run(test_see)
     run(test_book)
+    run(test_split_generator)
     run(test_nnue)
     run(test_pgn4_named_start)
     run(test_resume)

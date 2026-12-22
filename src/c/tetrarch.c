@@ -521,8 +521,29 @@ static uint64_t search_gens;
  * never overlaps the board or P. Without it every store to out[] could, as
  * far as the compiler knows, rewrite P's int32 tables, which forces their
  * reloads inside the loops. */
-int tt_gen_pseudo(const TtBoard *b, uint32_t *restrict out)
+typedef struct { int64_t key; uint32_t move; int32_t idx; } Special;
+/* Nothing checks the bound; the worst board found has 494 special moves. */
+#define MAX_SPECIAL MAX_MOVES
+/* GEN_ALL: the plain list. GEN_LIST: the list, plus the index of every capture
+ * and promotion. GEN_CAPS: only the captures and the index each has in the
+ * full list; quiets are counted, not stored. */
+enum { GEN_ALL, GEN_LIST, GEN_CAPS };
+#define EMIT(m, special) do {                                              \
+        if (how == GEN_CAPS) {                                             \
+            if (special) { sp[ns].move = (m); sp[ns++].idx = n; }          \
+        } else {                                                           \
+            out[n] = (m);                                                  \
+            if (how == GEN_LIST && (special)) {                            \
+                sp[ns].move = (m); sp[ns++].idx = n;                       \
+            }                                                              \
+        }                                                                  \
+        n++;                                                               \
+    } while (0)
+static inline __attribute__((always_inline)) int gen_core(
+    const TtBoard *b, uint32_t *restrict out, const int how,
+    Special *restrict sp, int *nsp)
 {
+    int ns = 0;
     search_gens++;
     int me = b->turn, n = 0, sq, i, j, wi;
     uint64_t w;
@@ -560,16 +581,16 @@ int tt_gen_pseudo(const TtBoard *b, uint32_t *restrict out)
             if (P.valid[to] && !b->sq[to]) {
                 if (pcoord[to] == promo_coord) {
                     for (j = 0; j < nchoice; j++)
-                        out[n++] = MK_MOVE(sq, to, F_NORMAL, choices[j]);
+                        EMIT(MK_MOVE(sq, to, F_NORMAL, choices[j]), how == GEN_LIST);
                 } else {
-                    out[n++] = MK_MOVE(sq, to, F_NORMAL, 0);
+                    EMIT(MK_MOVE(sq, to, F_NORMAL, 0), 0);
                 }
                 /* dbl is -1 when there is no base rank, which no coordinate
                  * equals: the old `base &&` test folded into the compare. */
                 if (pcoord[sq] == dbl) {
                     int to2 = (sq + 2 * push) & 255;
                     if (P.valid[to2] && !b->sq[to2])
-                        out[n++] = MK_MOVE(sq, to2, F_DOUBLE, 0);
+                        EMIT(MK_MOVE(sq, to2, F_DOUBLE, 0), 0);
                 }
             }
             for (i = 0; i < 2; i++) {
@@ -588,9 +609,9 @@ int tt_gen_pseudo(const TtBoard *b, uint32_t *restrict out)
                 }
                 if (pcoord[to] == promo_coord) {
                     for (j = 0; j < nchoice; j++)
-                        out[n++] = MK_MOVE(sq, to, flag, choices[j]);
+                        EMIT(MK_MOVE(sq, to, flag, choices[j]), 1);
                 } else {
-                    out[n++] = MK_MOVE(sq, to, flag, 0);
+                    EMIT(MK_MOVE(sq, to, flag, 0), 1);
                 }
             }
             continue;
@@ -609,8 +630,8 @@ int tt_gen_pseudo(const TtBoard *b, uint32_t *restrict out)
         for (i = 0; i < nd; i++) {
             int to = steps[i];
             uint8_t target = b->sq[to];
-            if (!target || (att_cbit[target] & em))
-                out[n++] = MK_MOVE(sq, to, F_NORMAL, 0);
+            if (!target) EMIT(MK_MOVE(sq, to, F_NORMAL, 0), 0);
+            else if (att_cbit[target] & em) EMIT(MK_MOVE(sq, to, F_NORMAL, 0), 1);
         }
         continue;
 
@@ -621,17 +642,17 @@ int tt_gen_pseudo(const TtBoard *b, uint32_t *restrict out)
             while (P.valid[to]) {
                 uint8_t target = b->sq[to];
                 if (target) {
-                    if (att_cbit[target] & em) out[n++] = MK_MOVE(sq, to, F_NORMAL, 0);
+                    if (att_cbit[target] & em) EMIT(MK_MOVE(sq, to, F_NORMAL, 0), 1);
                     break;
                 }
-                out[n++] = MK_MOVE(sq, to, F_NORMAL, 0);
+                EMIT(MK_MOVE(sq, to, F_NORMAL, 0), 0);
                 to = (to + d) & 255;
             }
         }
     }
 
     /* Castling, reading the geometry the Python reference derived (§6.1). */
-    if (b->ck[me] || b->cq[me]) {
+    if (how != GEN_CAPS && (b->ck[me] || b->cq[me])) {
         int king = b->kings[me];
         int home = -1;
         if (king >= 0) {
@@ -654,12 +675,52 @@ int tt_gen_pseudo(const TtBoard *b, uint32_t *restrict out)
                 for (k = 0; k < 3; k++)
                     if (tt_is_attacked(b, g[C_SAFE + k], me)) { blocked = 1; break; }
                 if (blocked) continue;
-                out[n++] = MK_MOVE(king, g[C_KING_TO],
-                                   side == 0 ? F_CASTLE_SHORT : F_CASTLE_LONG, 0);
+                EMIT(MK_MOVE(king, g[C_KING_TO],
+                             side == 0 ? F_CASTLE_SHORT : F_CASTLE_LONG, 0), 0);
             }
         }
     }
+    if (nsp) *nsp = ns;
     return n;
+}
+
+int tt_gen_pseudo(const TtBoard *b, uint32_t *restrict out)
+{
+    return gen_core(b, out, GEN_ALL, 0, 0);
+}
+static __attribute__((noinline)) int gen_list(const TtBoard *b, uint32_t *restrict out,
+                                              Special *restrict sp, int *nsp)
+{
+    return gen_core(b, out, GEN_LIST, sp, nsp);
+}
+static __attribute__((noinline)) int gen_caps(const TtBoard *b,
+                                              Special *restrict sp)
+{
+    int ns;
+    gen_core(b, 0, GEN_CAPS, sp, &ns);
+    return ns;
+}
+
+/* For selftest: gen_list and gen_caps against tt_gen_pseudo, entry by entry. */
+int tt_gen_split_disagreements(const TtBoard *b)
+{
+    uint32_t all[MAX_MOVES], list[MAX_MOVES];
+    Special sl[MAX_SPECIAL], sc[MAX_SPECIAL];
+    int nl = 0, n = tt_gen_pseudo(b, all), m = gen_list(b, list, sl, &nl);
+    int nc = gen_caps(b, sc), i, a_ = 0, c_ = 0, bad = n != m;
+    for (i = 0; i < n; i++) {
+        int cap = b->sq[MV_TO(all[i])] != 0 || MV_FLAG(all[i]) == F_EP;
+        if (all[i] != list[i]) bad++;
+        if (cap || MV_PROMO(all[i])) {
+            if (a_ >= nl || sl[a_].idx != i || sl[a_].move != all[i]) bad++;
+            a_++;
+        }
+        if (cap) {
+            if (c_ >= nc || sc[c_].idx != i || sc[c_].move != all[i]) bad++;
+            c_++;
+        }
+    }
+    return bad + (a_ != nl) + (c_ != nc);
 }
 
 /* --- make / unmake ------------------------------------------------------ */
@@ -3586,6 +3647,103 @@ static int pick_move(uint32_t *moves, int32_t *scores, int n, int i)
     return 0;
 }
 
+/* The scores score_moves would give, held only for the moves whose score is not
+ * zero. A plain quiet scores 0 (History off), so what the selection needs is
+ * this short list and each entry's place in the full one. key packs the score
+ * above the complemented index: the largest key is the highest score, and the
+ * lowest index among equals -- pick_move's strict first maximum. */
+#define SP_KEY(score, idx) (((int64_t)(score) << 10) | (int64_t)(1023 - (idx)))
+
+static inline int32_t capture_score(const TtBoard *b, uint32_t m)
+{
+    uint8_t victim = b->sq[MV_TO(m)];
+    int vv = victim ? P.piece_value[P.pc_type[victim]] : P.piece_value[PAWN];
+    int av = P.piece_value[P.pc_type[b->sq[MV_FROM(m)]]];
+    return (1 << 16) + (use_see_order ? tt_see(b, m) : vv * 16 - av);
+}
+
+/* In: the captures and promotions gen_list found. Out: those plus the TT move
+ * and the killers, scored. Returns the new length; *caps and *loud as
+ * score_moves reports them. */
+static int score_specials(const TtBoard *b, const uint32_t *restrict moves,
+                          int n, Special *restrict sp, int ns, uint32_t ttmove,
+                          int ply, int *caps, int *loud)
+{
+    const int kon = use_killers && ply >= 0 && ply < MAX_DEPTH;
+    uint32_t k0 = kon ? killers[ply][0] : 0;
+    uint32_t k1 = kon ? killers[ply][1] : 0;
+    int i, c = 0;
+    if (loud) *loud = ns;
+    for (i = 0; i < ns; i++) {
+        uint32_t m = sp[i].move;
+        int32_t s = 0;
+        if (is_capture(b, m)) { s = capture_score(b, m); c++; }
+        else if (m == k0) s = KILLER_BASE + 1;
+        else if (m == k1) s = KILLER_BASE;
+        if (m == ttmove) { s = 1 << 24; ttmove = 0; }
+        if (m == k0) k0 = 0;
+        if (m == k1) k1 = 0;
+        if (MV_PROMO(m)) s += 1 << 15;
+        sp[i].key = SP_KEY(s, sp[i].idx);
+    }
+    *caps = c;
+    if (ttmove | k0 | k1) {
+        /* Not among the loud moves: find them in the list, if they are in it.
+         * One branch-free pass, which vectorises. */
+        int it = n, i0 = n, i1 = n;
+        for (i = 0; i < n; i++) {
+            it = moves[i] == ttmove ? i : it;
+            i0 = moves[i] == k0 ? i : i0;
+            i1 = moves[i] == k1 ? i : i1;
+        }
+        if (i0 < n && i0 != it) {
+            sp[ns].move = k0; sp[ns].idx = i0;
+            sp[ns++].key = SP_KEY(KILLER_BASE + 1, i0);
+        }
+        if (i1 < n && i1 != it && i1 != i0) {
+            sp[ns].move = k1; sp[ns].idx = i1;
+            sp[ns++].key = SP_KEY(KILLER_BASE, i1);
+        }
+        if (it < n) {
+            sp[ns].move = ttmove; sp[ns].idx = it;
+            sp[ns++].key = SP_KEY(1 << 24, it);
+        }
+    }
+    return ns;
+}
+
+/* pick_move on the short list: take the best special, and do to the others
+ * what pick_move's swap into position i does -- whatever stood at i moves to
+ * where the pick stood. */
+static inline uint32_t take_special(Special *sp, int *nsp, int i, int *from)
+{
+    int ns = *nsp, j, best = 0, p;
+    uint32_t m;
+    for (j = 1; j < ns; j++) if (sp[j].key > sp[best].key) best = j;
+    p = sp[best].idx;
+    m = sp[best].move;
+    sp[best] = sp[--ns];
+    *nsp = ns;
+    *from = p;
+    if (p != i)
+        for (j = 0; j < ns; j++)
+            if (sp[j].idx == i) {
+                sp[j].key += i - p;          /* 1023 - idx sits in the low bits */
+                sp[j].idx = p;
+                break;
+            }
+    return m;
+}
+
+static inline void pick_special(uint32_t *moves, Special *sp, int *nsp, int i)
+{
+    int p;
+    uint32_t m = take_special(sp, nsp, i, &p);
+    if (p != i) { moves[p] = moves[i]; moves[i] = m; }
+}
+
+static Special special_buf[MAX_DEPTH][MAX_SPECIAL];
+
 /* --- quiescence check evasions --------------------------------------------
  *
  * CONFIRMED and default ON. Teams / classic, fixed nodes 20,000:
@@ -3621,7 +3779,8 @@ static int32_t qsearch(TtBoard *b, int32_t alpha, int32_t beta, int ply)
     int32_t *scores;
     TtUndo u;
     int n, i, me = b->turn, in_chk = 0, legal = 0, caps, picked = 0;
-    int sorted = 0;
+    int sorted = 0, ns = 0, only_caps = 0;
+    Special *sp;
     int32_t stand;
 
     if (++search_nodes >= search_limit) { search_aborted = 1; return 0; }
@@ -3637,15 +3796,31 @@ static int32_t qsearch(TtBoard *b, int32_t alpha, int32_t beta, int ply)
         if (stand > alpha) alpha = stand;
     }
 
-    /* Captures are filtered out of the full pseudo-legal list rather than
-     * produced by a second, captures-only generator. That generator would be
-     * invisible to perft and to the bench signature, and would need its own
-     * differential gate; not having it is cheaper than gating it. */
+    /* Captures only, from the body that also writes the full list, so perft
+     * covers it. Each keeps its index in that list, which makes the order the
+     * same as filtering it; tt_gen_split_disagreements is the gate. History
+     * scores quiets, so it keeps the full list. */
     moves = search_buf[ply];
     scores = order_buf[ply];
-    n = tt_gen_pseudo(b, moves);
-    caps = in_chk ? -1 : score_captures(b, moves, scores, n);
-    if (caps < 0) caps = score_moves(b, moves, scores, n, 0, -1, 0);
+    sp = special_buf[ply];
+    if (use_history) {
+        n = tt_gen_pseudo(b, moves);
+        caps = in_chk ? -1 : score_captures(b, moves, scores, n);
+        if (caps < 0) caps = score_moves(b, moves, scores, n, 0, -1, 0);
+    } else if (in_chk) {
+        n = gen_list(b, moves, sp, &ns);
+        ns = score_specials(b, moves, n, sp, ns, 0, -1, &caps, 0);
+        sorted = 1;
+    } else {
+        /* Captures only, each with the place it has in the full list, so the
+         * order they are picked in is the full list's. */
+        int k;
+        n = caps = ns = gen_caps(b, sp);
+        for (k = 0; k < ns; k++)
+            sp[k].key = SP_KEY(capture_score(b, sp[k].move)
+                               + (MV_PROMO(sp[k].move) ? 1 << 15 : 0), sp[k].idx);
+        only_caps = 1;
+    }
     king0 = b->kings[me];
     /* Pins are found on first use, not here. They are a pure function of a
      * board every make/unmake pair below restores, so computing them later
@@ -3666,7 +3841,11 @@ static int32_t qsearch(TtBoard *b, int32_t alpha, int32_t beta, int ply)
     for (i = 0; i < n; i++) {
         int king, skip;
         if (!in_chk && picked == caps) break;
-        if (!sorted) sorted = pick_move(moves, scores, n, i);
+        if (only_caps) {
+            int p;
+            moves[i] = take_special(sp, &ns, i, &p);
+        } else if (ns) pick_special(moves, sp, &ns, i);
+        else if (!sorted) sorted = pick_move(moves, scores, n, i);
         /* In check every legal move is a candidate; otherwise captures only. */
         if (!in_chk && !is_capture(b, moves[i])) continue;
         picked++;
@@ -3839,7 +4018,8 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     TtUndo u;
     TtEntry *slot = 0;
     int n, i, legal = 0, quiets = 0, me = b->turn, in_chk;
-    int louds = 0, louds_seen = 0, lmp_on = 0, sorted = 0;
+    int louds = 0, louds_seen = 0, lmp_on = 0, sorted = 0, ns = 0;
+    Special *sp;
     Pin pins[8];
     uint64_t evade[4];
     int king0, npins;
@@ -3919,8 +4099,16 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
 
     moves = search_buf[ply];
     scores = order_buf[ply];
-    n = tt_gen_pseudo(b, moves);
-    score_moves(b, moves, scores, n, ttmove, ply, &louds);
+    sp = special_buf[ply];
+    if (use_history) {
+        n = tt_gen_pseudo(b, moves);
+        score_moves(b, moves, scores, n, ttmove, ply, &louds);
+    } else {
+        int caps_;
+        n = gen_list(b, moves, sp, &ns);
+        ns = score_specials(b, moves, n, sp, ns, ttmove, ply, &caps_, &louds);
+        sorted = 1;
+    }
     king0 = b->kings[me];
     npins = -1;                  /* on first use, as in qsearch */
     if (in_chk) compute_evasions(b, me, king0, evade);
@@ -3935,7 +4123,8 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
          * picked, every remaining iteration is a pick, a test and a
          * `continue`, and stopping here searches exactly the same moves. */
         if (lmp_on && louds_seen == louds) break;
-        if (!sorted) sorted = pick_move(moves, scores, n, i);
+        if (ns) pick_special(moves, sp, &ns, i);
+        else if (!sorted) sorted = pick_move(moves, scores, n, i);
         is_capture_before = is_capture(b, moves[i]);
         if (is_capture_before || MV_PROMO(moves[i])) louds_seen++;
 
@@ -4404,7 +4593,8 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
     Pin pins[8];
     uint64_t evade[4];
     int n, i, me = b->turn, legal = 0, quiets = 0, king0, npins, in_chk;
-    int tail_sorted = 0, louds = 0, louds_seen = 0, lmp_on = 0;
+    int tail_sorted = 0, louds = 0, louds_seen = 0, lmp_on = 0, ns = 0;
+    Special *sp;
     int maximising = (me == root);
     int32_t best;
 
@@ -4486,11 +4676,20 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
 
     moves = search_buf[ply];
     scores = order_buf[ply];
-    n = tt_gen_pseudo(b, moves);
     /* -1 keeps the killer slots out of it unless FFAKillers is on; see the
      * note on that toggle. */
-    score_moves(b, moves, scores, n, ttmove, use_ffa_killers ? ply : -1,
-                &louds);
+    sp = special_buf[ply];
+    if (use_history) {
+        n = tt_gen_pseudo(b, moves);
+        score_moves(b, moves, scores, n, ttmove, use_ffa_killers ? ply : -1,
+                    &louds);
+    } else {
+        int caps_;
+        n = gen_list(b, moves, sp, &ns);
+        ns = score_specials(b, moves, n, sp, ns, ttmove,
+                            use_ffa_killers ? ply : -1, &caps_, &louds);
+        tail_sorted = 1;
+    }
     king0 = b->kings[me];
     in_chk = king0 >= 0 && tt_is_attacked(b, king0, me);
     npins = -1;                  /* on first use, as in qsearch */
@@ -4503,7 +4702,8 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         /* The Teams LMP's early stop, for the same reason: once FFALMP has
          * dropped a quiet it drops every later one. */
         if (lmp_on && louds_seen == louds) break;
-        if (!tail_sorted) tail_sorted = pick_move(moves, scores, n, i);
+        if (ns) pick_special(moves, sp, &ns, i);
+        else if (!tail_sorted) tail_sorted = pick_move(moves, scores, n, i);
         quiet = !is_capture(b, moves[i]) && !MV_PROMO(moves[i]);
         if (!quiet) louds_seen++;
         /* The same guard as the Teams LMP, and here it matters more: a node
