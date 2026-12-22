@@ -202,9 +202,13 @@ class UciEngine:
 
     def __init__(self, command, setup, mode, hash_mb=16, net=None, opts=()):
         self.command = command
+        # In a session of its own, so that _kill reaches everything the command
+        # started and not only the shell. Ctrl-C no longer goes to the engine;
+        # it ends when its worker does and its stdin closes.
         self.proc = subprocess.Popen(
             command, shell=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            stderr=subprocess.DEVNULL, text=True, bufsize=1,
+            start_new_session=True)
         # A pipe read cannot time out, so a thread reads and the match waits on
         # the queue. An engine that was alive but silent used to block its
         # worker for good, on a clock too: the clock is charged on the answer.
@@ -237,6 +241,15 @@ class UciEngine:
         for name, value in opts:
             self._send("setoption name %s value %s" % (name, value))
         self._ready()
+
+    def _kill(self):
+        """Kill the engine with its children. `cd x && python3 uci.py` and the
+        bridges run the real engine as a child, and one that hangs in a search
+        would keep a core busy for the rest of the match."""
+        try:
+            os.killpg(self.proc.pid, signal.SIGKILL)
+        except (AttributeError, OSError):       # Windows, or already gone
+            self.proc.kill()
 
     def _last_words(self):
         said = [s for s in self.seen if any(w in s for w in COMPLAINTS)]
@@ -273,11 +286,15 @@ class UciEngine:
         timeout = READY_TIMEOUT if timeout is None else timeout
         deadline = time.monotonic() + timeout
         while True:
+            left = deadline - time.monotonic()
             try:
-                line = self.lines.get(
-                    timeout=max(0.0, deadline - time.monotonic()))
+                # Tested before the queue: an engine that never stops talking
+                # is as stuck as a silent one.
+                if left <= 0:
+                    raise queue.Empty
+                line = self.lines.get(timeout=left)
             except queue.Empty:
-                self.proc.kill()
+                self._kill()
                 raise RuntimeError("engine %r did not answer within %.0f s"
                                    % (self.command, timeout)) from None
             if not line:
@@ -313,7 +330,7 @@ class UciEngine:
                 self._send("quit")
                 self.proc.wait(timeout=5)
         except (OSError, subprocess.TimeoutExpired, ValueError):
-            self.proc.kill()
+            self._kill()
         # A dead engine's pipe still holds unflushed text; closing it here
         # keeps the BrokenPipeError out of interpreter shutdown.
         try:

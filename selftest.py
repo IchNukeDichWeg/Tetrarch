@@ -4892,10 +4892,13 @@ def test_match_strict():
     with tempfile.TemporaryDirectory() as d:
         mute = os.path.join(d, "mute.py")
         with open(mute, "w") as fh:
-            fh.write("import sys\nfor line in sys.stdin:\n"
+            fh.write("import os, sys, time\n"
+                     "open(sys.argv[0] + '.pid', 'w').write(str(os.getpid()))\n"
+                     "for line in sys.stdin:\n"
                      "    if line.strip() == 'uci': print('uciok', flush=True)\n"
                      "    if line.strip() == 'isready':"
-                     " print('readyok', flush=True)\n")
+                     " print('readyok', flush=True)\n"
+                     "time.sleep(20)\n")        # hung: outlives its stdin
         engine = match.UciEngine("%s %s" % (sys.executable, mute), "classic",
                                  MODE_TEAMS)
         grace, match.MOVE_GRACE = match.MOVE_GRACE, 0.3
@@ -4907,7 +4910,39 @@ def test_match_strict():
         finally:
             match.MOVE_GRACE = grace
             engine.close()
-    check("a silent engine is given up", "did not answer" in silent, silent)
+        check("a silent engine is given up", "did not answer" in silent, silent)
+
+        # Behind a shell, as `cd x && ...` and the bridges start it: killing
+        # only the shell left the engine running.
+        engine = match.UciEngine("cd . && %s %s; true" % (sys.executable, mute),
+                                 "classic", MODE_TEAMS)
+        engine._kill()
+        engine.close()
+        pid, alive = int(open(mute + ".pid").read()), True
+        for _ in range(20):                     # init needs a moment to reap it
+            try:
+                os.kill(pid, 0)
+            except OSError:
+                alive = False
+                break
+            time.sleep(0.05)
+        check("and killed with what it started", not alive, "pid %d" % pid)
+
+        # It starts once, for the test before the match, and never again: no
+        # game gets a score, and that used to exit with 0.
+        flag = os.path.join(d, "started")
+        run = subprocess.run(
+            [sys.executable, "match.py", "1", "--depth", "1", "--quiet",
+             "--log", os.path.join(d, "none.jsonl"), "--engine-a",
+             "test -e %s && exit 3; touch %s; exec %s uci.py"
+             % (flag, flag, sys.executable)],
+            cwd=root, capture_output=True, text=True, timeout=60)
+        with open(os.path.join(d, "none.jsonl")) as fh:
+            lost = [g for g in map(json.loads, fh)
+                    if "engine start" in g.get("error", "")]
+        check("a match without one scored game does not exit 0",
+              run.returncode == 1 and len(lost) == 4,
+              "exit %d, %d games lost" % (run.returncode, len(lost)))
     check("the wait follows the instrument",
           [round(match.move_timeout(go) - match.MOVE_GRACE, 3) for go in
            ("go movetime 200", "go rtime 5000 btime 9000 rinc 0 binc 0")]
