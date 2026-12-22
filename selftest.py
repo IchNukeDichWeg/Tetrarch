@@ -3995,6 +3995,11 @@ def test_uci_incremental_position():
     fresh = uci.Engine()
     fresh.cmd_position(["fen4", start, "moves", seq[0]])
     check("and the position is the legal prefix", after_bad == snapshot(fresh))
+    # The host stands somewhere else, so there is no move to answer with.
+    refused = engine.no_position
+    engine.cmd_position(["fen4", start, "moves"] + seq[:2])
+    check("no move is answered for it, until a good position arrives",
+          refused and not engine.no_position)
 
 
 def test_match_book():

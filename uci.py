@@ -679,6 +679,9 @@ class Engine:
             if not self.play(token):
                 self.history.pop()
                 print("info string illegal move %s" % token)
+                # The host is in another position than this one, and a
+                # bestmove for it could be another seat's.
+                self.no_position = True
                 # Cache what was actually applied, not what was asked for, or
                 # the next command extends a position that never existed.
                 self._replayed = (spec, applied)
