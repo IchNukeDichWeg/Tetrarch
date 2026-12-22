@@ -4778,6 +4778,22 @@ def test_match_log_header():
               "2 complete rotations" in run.stdout
               and "INCOMPLETE" not in run.stdout
               and "8 games repeat" in run.stderr, run.stderr[-90:])
+        # A tranche that crashed and was run again: the games without a score
+        # must not hide the good ones.
+        lost = "".join(line.replace(": 1.0,", ": null,").replace(
+            ": 0.5,", ": null,").replace(": 0.0,", ": null,")
+            for line in one.splitlines(True))
+        run = pooled(lost, one)
+        check("a game without a score does not hide its second run",
+              "2 complete rotations" in run.stdout, run.stdout[-200:])
+        run = pooled(one, tranche(part, 200, net_a="/x/nets/a.nnue"))
+        check("the same net under another path is pooled",
+              run.returncode == 0 and "4 complete rotations" in run.stdout,
+              run.stderr[-90:])
+        digest = [tranche(part, seed, net_a_sha256=sha, net_b_sha256=None)
+                  for seed, sha in ((100, "1" * 64), (200, "2" * 64))]
+        check("two nets under one name are not",
+              pooled(*digest).returncode != 0)
         text = open(nodes).read()
         run = pooled(text)
         check("one rotation has no margin", "+/- inf" in run.stdout,

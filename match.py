@@ -1054,8 +1054,9 @@ def main():
                     continue
                 # The same seed twice gives the same openings again. Counted, the
                 # second copy made every rotation eight games long, and the
-                # whole log was dropped as incomplete.
-                if "opening" in g:
+                # whole log was dropped as incomplete. A game without a score
+                # does not count as played: the second run may have it.
+                if "opening" in g and g.get("score") is not None:
                     if (g["opening"], g["rotation"]) in seen_games:
                         repeats += 1
                         continue
@@ -1071,7 +1072,20 @@ def main():
         # scale, because the mode was inferred from the absence of a marker.
         # The engines are the other half: two tranches with different nets,
         # options or hash are two experiments, and their pooled Elo measures
-        # neither. A field an older header lacks cannot be compared.
+        # neither. A field an older header lacks cannot be compared. A net is
+        # compared by its content where the header has it, else by its name:
+        # the same net has another path on another machine. With a book,
+        # --setup and --opening-plies have no effect.
+        for h in headers:
+            if h.get("book_sha256"):
+                h.pop("setup", None)
+                h.pop("opening_plies", None)
+        whole = all("net_a_sha256" in h for h in headers)
+        for h in headers:
+            for side in ("net_a", "net_b"):
+                if h.get(side):
+                    h[side] = os.path.basename(h[side]) + (
+                        " " + str(h[side + "_sha256"])[:12] if whole else "")
         for field, what in (("go", "instrument"), ("mode", "mode"),
                             ("book_sha256", "book"), ("setup", "setup"),
                             ("opening_plies", "opening plies"),
@@ -1237,6 +1251,8 @@ def main():
         "engine_b": args.engine_b,
         "net_a": args.net_a,
         "net_b": args.net_b,
+        "net_a_sha256": _book_digest(args.net_a),
+        "net_b_sha256": _book_digest(args.net_b),
         "opt_a": list(args.opt_a),
         "opt_b": list(args.opt_b),
         "hash": args.hash,
