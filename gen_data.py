@@ -117,7 +117,7 @@ def play_one(job):
     ffa = mode == MODE_FFA
     core.clear_hash()
     for _ in range(MAX_PLIES):
-        ended = game_rules.resolve(board)
+        ended = game_rules.resolve(board, history)
         if ended:
             if ffa:
                 # Four seats, so the outcome is a vector and not a scalar:

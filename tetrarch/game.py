@@ -108,8 +108,7 @@ def _can_move(board, seat):
 def eliminate_stuck(board):
     """Take out the seat next_out names. Returns (seat, why), or None.
 
-    This is the single place §7's rule is applied -- resolve() loops on it, and
-    pgn4 writes and reads games through it.
+    pgn4 replays files through it; resolve() asks next_out itself.
     """
     out = next_out(board)
     if out is not None:
@@ -117,13 +116,19 @@ def eliminate_stuck(board):
     return out
 
 
-def resolve(board):
+def resolve(board, history=None):
     """Play out every forced elimination and report whether the game is over.
 
     Mutates `board`: in FFA the eliminations are part of the position. Returns
     None while play continues, else a dict with `over` (a short reason),
     `seat`, and `text`. In FFA `seat` is the winner on points, or None when the
     top score is shared; in Teams it is the seat that is stuck or lost its king.
+
+    `history` is what finish() takes. A draw comes after the mates of a move
+    and before a stalemate (§10), so whoever runs a game has to give it: then a
+    drawn FFA game is over here, paid for, and the stalemated seat stays in.
+    Without it no draw is tested, which is right for a move list that is known
+    to go on.
 
     Terminates: each pass either returns, or removes a seat, and the alive mask
     only shrinks.
@@ -149,8 +154,16 @@ def resolve(board):
             return {"over": over, "seat": board.turn,
                     "text": "%s %s" % (over, SEAT_NAMES[board.turn])}
 
-        if eliminate_stuck(board) is None:
+        out = next_out(board)
+        if out is None:
             return None
+        if out[1] == "stalemate" and history is not None:
+            drawn = drawn_by(board, history)
+            if drawn:
+                award_draw(board)
+                return {"over": drawn, "seat": leader(board),
+                        "text": ending_text(board, drawn)}
+        board.eliminate(out[0])
 
 
 def claimant(board):
@@ -216,13 +229,21 @@ def finish(board, history):
     The draws come before the claim: they end the game with the move, and a
     claim is a choice somebody makes after it.
     """
-    if board.halfmove >= _fifty_limit(board):
+    drawn = drawn_by(board, history)
+    if drawn:
         award_draw(board)
+        return drawn
+    return None if claim(board) is None else "claim"
+
+
+def drawn_by(board, history):
+    """The draw this position is, "fifty-move" or "threefold", or None. Pays
+    nothing. `history` as for finish()."""
+    if board.halfmove >= _fifty_limit(board):
         return "fifty-move"
     if history.count(position_key(board)) >= 2:
-        award_draw(board)
         return "threefold"
-    return None if claim(board) is None else "claim"
+    return None
 
 
 def claim(board):
@@ -252,8 +273,10 @@ def ending_text(board, reason):
     return "%s (%s)" % (result_text(board), ENDINGS[reason])
 
 
-def play_token(board, token):
+def play_token(board, token, settle=True):
     """Apply a from-to move token and settle the position. Returns the move.
+
+    With settle=False the caller resolves, because it has the history.
 
     Returns None and leaves the board untouched when no legal move matches, or
     when a king was taken in Teams and the game is over (§7.1).
@@ -270,7 +293,8 @@ def play_token(board, token):
     if m is None:
         return None
     board.make(m)
-    resolve(board)
+    if settle:
+        resolve(board)
     return m
 
 

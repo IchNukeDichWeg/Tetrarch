@@ -157,10 +157,10 @@ def play_page():
 # decides anything.
 
 def _render_state(board, history=()):
-    """Settle the position and describe it. `history` is the game.position_key of every
-    earlier position, which is what ends a threefold repetition."""
+    """Settle the position and describe it. `history` is the game.position_key
+    of every earlier position, which is what ends a threefold repetition."""
     history = list(history)
-    game.resolve(board)
+    ended = game.resolve(board, history)
     # What the client gets and hands back is the FEN4, which cannot say that a
     # queen was promoted (RULES.md 11.2). Render that same reading, or the
     # position never has the key it had last time and no repetition is found.
@@ -187,7 +187,6 @@ def _render_state(board, history=()):
     # state handed to the browser is the one AFTER those eliminations -- an
     # earlier version reported checkmate and stopped, which deadlocked every
     # FFA game at the first mate.
-    ended = game.resolve(board)
     legal = [move_str(m) for m in gen.gen_legal(board)]
     in_check = gen.in_check(board, board.turn)
     finished = None if ended else game.finish(board, history)
@@ -269,7 +268,9 @@ def api_play_move():
         return jsonify({"error": str(exc)}), 400
     token = _str(payload, "move")
     history = _keys_from(payload) + [game.position_key(board)]
-    if game.play_token(board, token) is None:
+    # _render_state settles it: a draw comes before a stalemate, and only the
+    # history says that it is one.
+    if game.play_token(board, token, settle=False) is None:
         return jsonify({"error": "illegal move %r" % token}), 400
     return jsonify(_render_state(board, history))
 
@@ -296,9 +297,10 @@ def api_play_engine():
 
     # _render_state resolves eliminations, so an FFA game that has just lost a
     # seat comes back playable rather than stuck.
-    if game.resolve(board):
-        return jsonify(_render_state(board))
     history = _keys_from(payload)
+    if game.resolve(board.copy(), history):
+        return jsonify(_render_state(board, history))
+    game.resolve(board)
     movetime = _int(payload, "movetime", 1000, 50, 30000)
     want_net = (_str(payload, "net") or "auto").strip()
     if want_net == "auto":

@@ -2467,6 +2467,103 @@ def test_last_stalemate():
               and b.points == [0, 0, 0, 0]
               and (over is not None) == (len(out) == 2),
               "%r, %r" % (stuck, paid))
+
+    # A draw on the same ply comes first, and then the stalemated seat stays in.
+    # A mate comes before both.
+    rows = []
+    for out, limit, pay in (((), 200, 15), ((BLUE,), 150, 14),
+                            ((BLUE, YELLOW), 100, 10)):
+        left = [s for s in range(4) if s not in out]
+        for count in (limit, limit - 1):
+            b = placed(men, RED, out)
+            b.halfmove = count
+            over = game.resolve(b, [])
+            if count == limit:
+                good = (over and over["over"] == "fifty-move"
+                        and b.alive[RED] and b.points ==
+                        [pay if s in left else 0 for s in range(4)])
+            else:
+                good = (not b.alive[RED] and b.halfmove == 0
+                        and b.points[RED] == (20 if len(left) > 2 else 10))
+            rows.append(("%d seats, count %d" % (len(left), count),
+                         bool(good)))
+    b = placed(men, RED, ())
+    over = game.resolve(b, [game.position_key(b)] * 2)
+    rows.append(("third occurrence", over and over["over"] == "threefold"
+                 and b.points == [15] * 4))
+    mate = dict(men, h6=(GREEN, ROOK))
+    b = placed(mate, RED, ())
+    b.halfmove = 200
+    rows.append(("mate at 200", game.resolve(b, []) is None
+                 and not b.alive[RED] and b.points[GREEN] == 20
+                 and b.halfmove == 0))
+    check_all("mates, then draws, then a stalemate", rows)
+
+    # The same through the two programs that settle a game on their own.
+    before = {k: v for k, v in men.items() if k != "k2"}
+    before.update(k3=(GREEN, ROOK), j3=(BLUE, PAWN))
+    written = []
+    for count in (199, 198):
+        b = placed(before, GREEN, ())
+        b.halfmove = count
+        written.append(pgn4.write(b, [fast.find_legal(b, "k3k2")]).split()[-1])
+    check("a drawn game is written without a stalemate at its end",
+          written[0] != "S" and written[1] == "S", repr(written))
+    try:
+        import flask  # noqa: F401
+    except ImportError:
+        flask = None
+    if flask:
+        root = os.path.dirname(os.path.abspath(__file__))
+        sys.path.insert(0, os.path.join(root, "gui"))
+        try:
+            import app as gui_app
+        finally:
+            sys.path.pop(0)
+        got = []
+        for count in (199, 198):
+            b = placed(before, GREEN, ())
+            b.halfmove = count
+            st = gui_app.app.test_client().post("/api/play/move", json={
+                "mode": "ffa", "move": "k3k2",
+                "fen4": b.to_fen4().replace("\n", "")}).get_json()
+            got.append((st["status"], st["points"], st["alive"][RED]))
+        for count in (200, 199):                # and when the engine is asked
+            b = placed(men, RED, ())
+            b.halfmove = count
+            st = gui_app.app.test_client().post("/api/play/engine", json={
+                "mode": "ffa", "movetime": 50, "apply": False,
+                "fen4": b.to_fen4().replace("\n", "")}).get_json()
+            row = (st.get("status"), st["alive"][RED] if "alive" in st else None)
+            check("the engine button at count %d" % count,
+                  (row == ("over", True)) == (count == 200), repr(row))
+        check("the play page too",
+              got[0] == ("over", [15] * 4, True)
+              and got[1] == ("playing", [20, 0, 0, 0], False), repr(got))
+    # And a match game that starts one ply before.
+    import match
+
+    class Fixed:
+        def bestmove(self, _fen4, _moves, _go):
+            return "k3k2"
+
+    real, book, cap = match.get_engine, match.BOOK, match.MAX_PLIES
+    match.get_engine = lambda *_a, **_k: Fixed()
+    match.MAX_PLIES = 2
+    ends = []
+    try:
+        for count in (199, 198):
+            b = placed(before, GREEN, ())
+            b.halfmove = count
+            match.BOOK = [("classic", b.to_fen4().replace("\n", ""))]
+            rec = match.play_game_ffa(
+                (0, 0, 0, "classic", MODE_FFA, 0, "x", "x", "nodes 1", 0,
+                 False, None, None, 1, {}, {}))
+            ends.append((rec["reason"], rec["plies"], rec["alive"][RED]))
+    finally:
+        match.get_engine, match.BOOK, match.MAX_PLIES = real, book, cap
+    check("and match.py", ends[0] == ("fifty-move", 1, True)
+          and ends[1][0] != "fifty-move" and not ends[1][2], repr(ends))
     if not HAVE_C:
         return
     # One move earlier. k3k2 is the only move that ends the game (the grey pawn

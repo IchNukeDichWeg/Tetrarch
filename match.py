@@ -588,7 +588,7 @@ def play_game_ffa(job):
     flag = None
 
     for _ply in range(MAX_PLIES):
-        ended = game.resolve(board)
+        ended = game.resolve(board, keys)
         if ended:
             # A stable one-word key, because the summary's reason histogram
             # splits on the first word. The readable version is derivable
@@ -741,7 +741,7 @@ def play_game(job):
     flag = None
 
     for ply in range(MAX_PLIES):
-        ended = game.resolve(board)
+        ended = game.resolve(board, keys)
         if ended:
             # Checkmating one opponent wins for the whole team (§7), and so
             # does taking a king (§7.1).

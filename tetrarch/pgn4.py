@@ -434,9 +434,9 @@ def write(start, moves, tags=None):
     lines.append("")
 
     board = start.copy()
-    tokens = []
+    tokens, keys = [], []
 
-    def cascade():
+    def cascade(last=False):
         """Take out every seat that is stuck right now, and write a token for
         each stalemate.
 
@@ -445,11 +445,15 @@ def write(start, moves, tags=None):
         place of its own in the list: the move that mated it says so, and a
         reader applies the rule. Up to v11 a mate was a "#" token on the mated
         seat's turn; replay still reads those files.
+
+        After the last move a draw comes first (§10), and then nobody leaves.
         """
         while True:
-            out = game_rules.eliminate_stuck(board)
-            if out is None:
+            out = game_rules.next_out(board)
+            if out is None or (last and out[1] == "stalemate"
+                               and game_rules.drawn_by(board, keys)):
                 return
+            board.eliminate(out[0])
             if out[1] == "stalemate":
                 tokens.append("S")
 
@@ -459,11 +463,13 @@ def write(start, moves, tags=None):
     # only inside the loop, so the file lost its leading terminator: StartFen4
     # said the stuck seat was to move while the first token was the seat that
     # actually moved, and replay refused the game.
-    cascade()
-    for move in moves:
+    moves = list(moves)
+    cascade(last=not moves)
+    for i, move in enumerate(moves):
         tokens.append(move_token(board, move))
+        keys.append(game_rules.position_key(board))
         board.make(move)
-        cascade()
+        cascade(last=i == len(moves) - 1)
     # Four slots to a round, terminators included: a reader consumes tokens in
     # order and each one advances the turn, so the grouping is unchanged.
     for i in range(0, len(tokens), 4):

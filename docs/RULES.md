@@ -538,6 +538,15 @@ every move, so a mate counts even when others move before the mated player would
 nobody can break it for them. A **stalemated** player leaves when their own turn comes;
 until then another player's move can free them.
 
+**What one move causes is settled in this order** (FFA): a king taken and the players it
+mates, then a draw (§10), then a stalemate of the player to move. An elimination starts the
+50-move count again, so a mate on the ply that reaches the limit prevents the draw. A
+stalemate does not: the game is drawn, and the stalemated player is still in it.
+
+> `game.resolve` does this when it is given the history of the game, and `game.finish`
+> follows it. Until after v11 a stalemate came before the draw. In Teams a mate and a king
+> taken come before a draw as well, and a stalemate is a draw anyway.
+
 > When one move mates two players, they are taken out in turn order, starting after the
 > player who moved, and the board is looked at again after each one. The first to leave
 > takes their attacks with them, so the second may not be mated any more.
