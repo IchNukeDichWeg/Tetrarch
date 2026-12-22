@@ -1740,7 +1740,8 @@ static int8_t nn_w3[NN_L3 * NN_L2];
  * outputs. nn_w2col runs on past the 256 main inputs into two blocks of the
  * extras, padded with a zero weight, which the VNNI path reads; AVX2 reads
  * nn_w2excol instead, the extras as int16 pairs. Built by tt_load_net
- * alongside the row copies, which the scalar and NEON paths still read. */
+ * alongside the row copies, which the scalar path still reads. NEON with the
+ * dot-product extension reads the column tables too. */
 #define NN_EXPAIRS ((NN_EXTRA + 1) / 2)
 _Static_assert(NN_EXTRA < 8, "the extras pad to two 4-byte blocks");
 static int8_t nn_w2col[(NN_L1 + 8) * NN_L2] __attribute__((aligned(64)));
@@ -1834,9 +1835,9 @@ static int nn_pend_n[4];
  * round-trips the slice through a stack copy at every pass: 392M instructions
  * in nn_flush over the bench against 350M for the old row-at-a-time loop,
  * i.e. worse. GCC's generic vector extensions kept the slice on the stack
- * entirely under AVX2. -DNN_SCALAR forces the reference loop, as for nn_dot,
- * and it is also what NEON gets: the compiler vectorises it by itself. A
- * first attempt at vectorising nn_row alone was 4% slower (docs/AB.md, lazy
+ * entirely under AVX2. -DNN_SCALAR forces the reference loop, as for nn_dot.
+ * NEON has its own fused loop below: the plain one made a full pass over the
+ * accumulator for each row. A first attempt at vectorising nn_row alone was 4% slower (docs/AB.md, lazy
  * perspectives); this is a different change -- it removes accumulator
  * traffic rather than speeding up the arithmetic the compiler already
  * vectorised. */
@@ -1930,6 +1931,37 @@ static void nn_apply(int32_t *acc, const int32_t *adds, int na,
         _mm256_store_si256((__m256i *)(acc + c + 56), t7);
     }
 }
+#elif !defined(NN_SCALAR) && defined(__ARM_NEON) && defined(__aarch64__)
+#include <arm_neon.h>
+/* 64 lanes = 16 q per pass, four passes; the row's 8 q ride in the other
+ * registers. */
+static void nn_apply(int32_t *acc, const int32_t *adds, int na,
+                     const int32_t *subs, int ns)
+{
+    int c, i, r;
+    for (c = 0; c < NN_L1; c += 64) {
+        const int16_t *w = nn_w1 + c;
+        int32x4_t t[16];
+        for (r = 0; r < 16; r++) t[r] = vld1q_s32(acc + c + 4 * r);
+        for (i = 0; i < na; i++) {
+            const int16_t *row = w + adds[i];
+            for (r = 0; r < 8; r++) {
+                int16x8_t v = vld1q_s16(row + 8 * r);
+                t[2 * r] = vaddw_s16(t[2 * r], vget_low_s16(v));
+                t[2 * r + 1] = vaddw_high_s16(t[2 * r + 1], v);
+            }
+        }
+        for (i = 0; i < ns; i++) {
+            const int16_t *row = w + subs[i];
+            for (r = 0; r < 8; r++) {
+                int16x8_t v = vld1q_s16(row + 8 * r);
+                t[2 * r] = vsubw_s16(t[2 * r], vget_low_s16(v));
+                t[2 * r + 1] = vsubw_high_s16(t[2 * r + 1], v);
+            }
+        }
+        for (r = 0; r < 16; r++) vst1q_s32(acc + c + 4 * r, t[r]);
+    }
+}
 #else
 static void nn_apply(int32_t *acc, const int32_t *adds, int na,
                      const int32_t *subs, int ns)
@@ -1978,6 +2010,13 @@ static void nn_flush(int persp)
     nn_apply(nn_acc[persp], q, na, subs, ns);
 }
 
+/* Out of line and cold: inlined, nn_flush's 4 KB of `subs` and its vector
+ * registers become nn_push's own frame, paid on every push. */
+static __attribute__((noinline, cold)) void nn_push_full(int persp)
+{
+    nn_flush(persp);
+}
+
 static void nn_push(int persp, int32_t e)
 {
     int n = nn_pend_n[persp];
@@ -1985,7 +2024,7 @@ static void nn_push(int persp, int32_t e)
         nn_pend_n[persp] = n - 1;
         return;
     }
-    if (n == NN_PEND_MAX) { nn_flush(persp); n = 0; }
+    if (n == NN_PEND_MAX) { nn_push_full(persp); n = 0; }
     nn_pend[persp][n] = e;
     nn_pend_n[persp] = n + 1;
 }
@@ -2267,8 +2306,9 @@ static inline int32_t nn_dot(const int8_t *a, const int8_t *b, int n)
 }
 #elif !defined(NN_SCALAR) && defined(__AVX2__)
 #include <immintrin.h>
-/* x86 runs L2 and L3 column-blocked (nn_sums_run, below); NEON and the scalar
- * reference keep the row-at-a-time loop. */
+/* x86 runs L2 and L3 column-blocked (nn_sums_run, below); so does NEON with
+ * the dot-product extension, in its own functions. The scalar reference keeps
+ * the row-at-a-time loop. */
 #define NN_COLUMNS 1
 
 /* acc + four adjacent u8 x s8 products per int32 lane, 256 bits wide.
@@ -2544,8 +2584,83 @@ static inline int32_t nn_dot(const int8_t *a, const int8_t *b, int n)
 }
 #endif
 
+#if !defined(NN_SCALAR) && defined(__ARM_FEATURE_DOTPROD)
+#define NN_COLUMNS 1
+/* 32 int32 sums to crelu(v >> shift) as 32 int8: two saturating narrows and
+ * max(0) are exactly clamp(v, 0, 127). */
+static inline void nn_crelu32n(const int32x4_t *s, int8_t *out)
+{
+    int r;
+    for (r = 0; r < 2; r++, s += 4, out += 16) {
+        int16x8_t a = vqshrn_high_n_s32(vqshrn_n_s32(s[0], NN_SHIFT2), s[1], NN_SHIFT2);
+        int16x8_t b = vqshrn_high_n_s32(vqshrn_n_s32(s[2], NN_SHIFT2), s[3], NN_SHIFT2);
+        int8x16_t p = vqmovn_high_s16(vqmovn_s16(a), b);
+        vst1q_s8(out, vmaxq_s8(p, vdupq_n_s8(0)));
+    }
+}
+_Static_assert(NN_SHIFT1 == NN_SHIFT2, "nn_crelu32n is shared by L1 and L2");
+static inline void nn_l1(const int32_t *acc, int8_t *x)
+{
+    int j, r;
+    for (j = 0; j < NN_L1; j += 32) {
+        int32x4_t s[8];
+        for (r = 0; r < 8; r++) s[r] = vld1q_s32(acc + j + 4 * r);
+        nn_crelu32n(s, x + j);
+    }
+}
+/* One column block: four inputs, broadcast by lane, against 32 rows. */
+#define NN_BLK(A, W, X, L) do { int r_; for (r_ = 0; r_ < 8; r_++) \
+    (A)[r_] = vdotq_laneq_s32((A)[r_], vld1q_s8((W) + 16 * r_), (X), L); } while (0)
+/* Signed x signed SDOT, so the extras are two more blocks: no offset. Two
+ * chains: SDOT is 3 cycles at 4 a cycle, 8 sums alone would bound it. */
+static inline void nn_l2(const int8_t *x, int8_t *h1, int extras)
+{
+    int32x4_t a[8], b[8];
+    int c, r;
+    for (r = 0; r < 8; r++) { a[r] = vld1q_s32(nn_b2 + 4 * r); b[r] = vdupq_n_s32(0); }
+    for (c = 0; c < NN_L1 / 16; c++) {
+        int8x16_t q = vld1q_s8(x + 16 * c);
+        const int8_t *w = nn_w2col + (size_t)c * 512;
+        NN_BLK(a, w, q, 0);
+        NN_BLK(b, w + 128, q, 1);
+        NN_BLK(a, w + 256, q, 2);
+        NN_BLK(b, w + 384, q, 3);
+    }
+    if (extras) {
+        int8x8_t e8 = vld1_s8(x + NN_L1);
+        int8x16_t e = vcombine_s8(e8, e8);
+        const int8_t *w = nn_w2col + (size_t)NN_L1 / 4 * 128;
+        NN_BLK(a, w, e, 0);
+        NN_BLK(b, w + 128, e, 1);
+    }
+    for (r = 0; r < 8; r++) a[r] = vaddq_s32(a[r], b[r]);
+    nn_crelu32n(a, h1);
+}
+static inline void nn_l3(const int8_t *h1, int8_t *h2)
+{
+    int32x4_t a[8], b[8];
+    int c, r;
+    for (r = 0; r < 8; r++) { a[r] = vld1q_s32(nn_b3 + 4 * r); b[r] = vdupq_n_s32(0); }
+#ifdef __clang__
+#pragma clang loop unroll(disable)      /* unrolled, clang loads all 64 weight
+                                         * vectors first and spills most */
+#endif
+    for (c = 0; c < NN_L2 / 16; c++) {
+        int8x16_t q = vld1q_s8(h1 + 16 * c);
+        const int8_t *w = nn_w3col + (size_t)c * 512;
+        NN_BLK(a, w, q, 0);
+        NN_BLK(b, w + 128, q, 1);
+        NN_BLK(a, w + 256, q, 2);
+        NN_BLK(b, w + 384, q, 3);
+    }
+    for (r = 0; r < 8; r++) a[r] = vaddq_s32(a[r], b[r]);
+    nn_crelu32n(a, h2);
+}
+#endif
+
 #ifndef NN_COLUMNS
-/* The row-at-a-time layers, for NEON and the scalar reference. */
+/* The row-at-a-time layers, for the scalar reference and for NEON without the
+ * dot-product extension. */
 static inline int32_t nn_crelu(int32_t x, int shift)
 {
     x >>= shift;
