@@ -1276,6 +1276,21 @@ static void compute_evasions(const TtBoard *b, int me, int king, uint64_t ev[4])
 #undef EV_ONLY
 }
 
+/* Would the king be attacked on the square it steps to? The scan after tt_make,
+ * run before it: `to` itself is never read by the scan, the king's old square
+ * has to be empty for a slider to see through it, and nothing else a king step
+ * changes is on the board. Exact both ways, so an illegal step is never made.
+ * Castling moves a second piece and keeps the scan after the move. */
+static inline int king_step_attacked(TtBoard *b, uint32_t m, int me)
+{
+    int frm = MV_FROM(m), r;
+    uint8_t p = b->sq[frm];
+    b->sq[frm] = 0;
+    r = tt_is_attacked(b, MV_TO(m), me);
+    b->sq[frm] = p;
+    return r;
+}
+
 /* 1 when the move certainly leaves this seat's king attacked; only meaningful
  * in check, with `ev` from compute_evasions. Never says legal. */
 static inline int surely_illegal(uint32_t m, int king, const uint64_t ev[4])
@@ -1311,6 +1326,12 @@ int tt_legality_disagreements(TtBoard *b)
         int king, really, legal_claim, illegal_claim;
         legal_claim = surely_legal(buf[i], king0, pins, npins, in_chk);
         illegal_claim = in_chk && surely_illegal(buf[i], king0, evade);
+        /* The king step test claims one or the other for every plain step. */
+        if (king0 >= 0 && MV_FROM(buf[i]) == king0 &&
+            MV_FLAG(buf[i]) == F_NORMAL) {
+            if (king_step_attacked(b, buf[i], me)) illegal_claim = 1;
+            else legal_claim = 1;
+        }
         if (!legal_claim && !illegal_claim) continue;
         tt_make(b, buf[i], &u);
         king = b->kings[me];
@@ -3862,6 +3883,10 @@ static int32_t qsearch(TtBoard *b, int32_t alpha, int32_t beta, int ply)
         if (in_chk && surely_illegal(moves[i], king0, evade)) continue;
         if (npins < 0) npins = in_chk ? 0 : compute_pins(b, me, king0, pins);
         skip = surely_legal(moves[i], king0, pins, npins, in_chk);
+        if (!skip && MV_FROM(moves[i]) == king0 && MV_FLAG(moves[i]) == F_NORMAL) {
+            if (king_step_attacked(b, moves[i], me)) continue;
+            skip = 1;
+        }
         tt_make(b, moves[i], &u);
         king = b->kings[me];
         if (!skip && king >= 0 && tt_is_attacked(b, king, me)) {
@@ -4147,6 +4172,10 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         if (in_chk && surely_illegal(moves[i], king0, evade)) continue;
         if (npins < 0) npins = in_chk ? 0 : compute_pins(b, me, king0, pins);
         skip = surely_legal(moves[i], king0, pins, npins, in_chk);
+        if (!skip && MV_FROM(moves[i]) == king0 && MV_FLAG(moves[i]) == F_NORMAL) {
+            if (king_step_attacked(b, moves[i], me)) continue;
+            skip = 1;
+        }
         tt_make(b, moves[i], &u);
         king = b->kings[me];
         if (!skip && king >= 0 && tt_is_attacked(b, king, me)) {
@@ -4726,6 +4755,10 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         if (in_chk && surely_illegal(moves[i], king0, evade)) continue;
         if (npins < 0) npins = in_chk ? 0 : compute_pins(b, me, king0, pins);
         skip = surely_legal(moves[i], king0, pins, npins, in_chk);
+        if (!skip && MV_FROM(moves[i]) == king0 && MV_FLAG(moves[i]) == F_NORMAL) {
+            if (king_step_attacked(b, moves[i], me)) continue;
+            skip = 1;
+        }
         tt_make(b, moves[i], &u);
         king = b->kings[me];
         if (!skip && king >= 0 && tt_is_attacked(b, king, me)) {
@@ -4918,6 +4951,10 @@ void tt_search(TtBoard *b, int depth, uint64_t node_limit, TtResult *out)
         pick_move(moves, scores, n, i);
         if (in_chk && surely_illegal(moves[i], king0, evade)) continue;
         skip = surely_legal(moves[i], king0, pins, npins, in_chk);
+        if (!skip && MV_FROM(moves[i]) == king0 && MV_FLAG(moves[i]) == F_NORMAL) {
+            if (king_step_attacked(b, moves[i], me)) continue;
+            skip = 1;
+        }
         tt_make(b, moves[i], &u);
         king = b->kings[me];
         if (!skip && king >= 0 && tt_is_attacked(b, king, me)) {
