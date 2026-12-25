@@ -2290,6 +2290,21 @@ known. It is not less time: on an M5 Pro two threads used slightly more of it (1
 against 187.4 ms of 200 in Teams, 98.7 against 92.9 of 100 in FFA). Only two threads were
 measured. Until this is explained, 1 is the setting to play with.
 
+On the M5 Pro two threads win. Three short Teams matches, Threads=2 against 1, classic,
+net-v5, hash 16, 25.12.2026, each stopped by the clock:
+
+| tree | limit | workers | games | Elo |
+|---|---|---:|---:|---|
+| 11f44c7 (v12 defaults) | 100,000 nodes of the first thread | 8 | 603 | +85.62 +/- 27.59 |
+| 11f44c7 (v12 defaults) | movetime 25 | 5 | 388 | +136.97 +/- 35.57 |
+| 99161ca, the tree of the EPYC matches | movetime 25 | 5 | 364 | +76.35 +/- 30.09 |
+
+So the search with a shared table is sound, and the loss belongs to the EPYC box: Linux,
+the CPU, or the cores the system gave the two threads. The movetime differs too, 25 ms here
+and 200 there. The logs of the EPYC matches show no crash and no illegal move.
+`scripts/threads_probe.py` measures the first thread with the second one on the same core,
+on the same L3 cache and on another one. It has not run on Linux yet.
+
 `Threads` runs the same search several times at once on one hash table (Lazy SMP).
 The first thread plays: its score, its move and its limits are the only ones that
 count, and `go nodes` counts its nodes. The others search the same position,
