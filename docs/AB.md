@@ -2173,7 +2173,16 @@ the old rules; why was not measured. It costs depth: 320 book positions to depth
 take 24 to 29% more nodes with it (the median position 36 to 46%), at about the same
 speed. So the gain at fixed nodes is not one at fixed time until that is measured.
 
-### FFA leaves and whose turn it is -- built 22.12.2026, default off, PENDING its A/B
+### FFA leaves and whose turn it is -- CONFIRMED +22.57 +/- 4.99 at fixed time, default on
+
+```
+Instrument  FFA, movetime 100, book-ffa20k, net-ffa3, hash 16, 48 workers, EPYC 7R32, seed 130
+Elo         +22.57 +/- 4.99 (2500 complete rotations)
+Games       10,000   score 5,324.33 (53.2%)
+Dist        8, 19, 72, 151, 248, 351, 469, 368, 388, 225, 144, 44, 13
+Placed      2,757 / 2,644 / 2,424 / 2,175 (1st/2nd/3rd/4th)
+Points      A 46.0, B 43.5 mean per seat
+```
 
 `FFATempo` adds a fixed correction to an FFA leaf. The net cannot see whose turn it
 is, so a leaf looks better the more opponents still move before the root. Mean change
@@ -2193,8 +2202,9 @@ Quiescence removes most of it, so the two options repair much of the same fault 
 their gains will not add up. The option holds one table for each case, about 0.6 of
 the drop. A prototype fitted to net-ffa2 (80, 50 and 30 for 3, 2 and 1 seats, dead
 ones counted) screened at +34.10 ± 11.42 over 2,000 games at 20,000 nodes, under the
-rules before 22.12.2026. The tables in the tree have not played a match yet. Another
-net needs another table.
+rules before 22.12.2026. The confirm above is of the table for `FFAQuiesce` off; the
+other one has not played a match. Another net needs another table, and until it has one a
+match between two FFA nets plays both with the values of net-ffa3.
 
 ### Threads -- built 22.12.2026, default 1, PENDING its A/B
 

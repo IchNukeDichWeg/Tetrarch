@@ -5086,7 +5086,7 @@ int tt_get_ffa_quiesce(void) { return use_ffa_quiesce; }
 static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
                         int root, int ply);
 
-/* --- FFATempo (default off, PENDING) ---------------------------------------
+/* --- FFATempo (CONFIRMED, default on) --------------------------------------
  *
  * The net has no input for whose turn it is, and an FFA leaf is read for the root
  * with any seat to move. The opponents who still move before the root are not
@@ -5100,11 +5100,12 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
  * by 8, 24 and 47, by 2 and 8, and by 4. The table holds about 0.6 of that. The
  * factor comes from the prototype's table, 30, 50 and 80 for net-ffa2, which drops by
  * 49, 88 and 126 and screened at +34.10 +/- 11.42. Another net needs another table.
+ * +22.57 +/- 4.99 at movetime 100 over 10,000 games with net-ffa3.
  *
  * Only with a net, whose scale the table is in. The stand-in for a repetition with
  * FFARepPoints off is not a leaf and stays the plain evaluation.
  * State: docs/AB.md. */
-static int use_ffa_tempo = 0;
+static int use_ffa_tempo = 1;
 static const int32_t ffa_tempo_cp[2][5][4] = {  /* FFAQuiesce off, on; live seats */
     {{0}, {0}, {0, -15}, {0, -15, -30}, {0, -45, -70, -115}},
     {{0}, {0}, {0, 0}, {0, 0, -5}, {0, -5, -15, -30}}};

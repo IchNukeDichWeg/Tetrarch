@@ -3120,9 +3120,12 @@ def test_ffa_points_toggles(workers):
           "%+d, oracle %+d" % (score, want))
 
     # A repetition by the standing: the same cycle, three standings. Red is
-    # the root, every seat is alive, so the +15 moves nobody.
+    # the root, every seat is alive, so the +15 moves nobody. FFATempo is off,
+    # because with FFARepPoints off a repetition is the plain evaluation and the
+    # other moves would carry the correction.
     from tetrarch import nnue
     core.load_net(nnue.Net.load(_probe_net()))
+    core.set_ffa_tempo(False)
     try:
         b = start_board("classic", MODE_FFA)
         keys, out = [], []
@@ -3178,6 +3181,7 @@ def test_ffa_points_toggles(workers):
             core.clear_hash()
             paid.append(core.search(b, 1, repetitions=keys).score)
     finally:
+        core.set_ffa_tempo(True)
         core.unload_net()
     check("the search pays three seats 14 for a repetition",
           paid[0] == 2500 > paid[1], "%r" % (paid,))
@@ -3189,7 +3193,7 @@ def test_ffa_points_toggles(workers):
 
 
 #: bench.py's per-position node counts with the default net and the default
-#: toggles -- the signature every bit-exact commit quotes (127,502). Pinned
+#: toggles -- the signature every bit-exact commit quotes (127,474). Pinned
 #: here so a dormant toggle that leaks into the default path fails the gate
 #: rather than a reviewer's arithmetic. Was 597,933 (49806 / 189492 / 111487)
 #: until SEE stopped letting a recapturing king be taken for free, then
@@ -3199,8 +3203,9 @@ def test_ffa_points_toggles(workers):
 #: until LMP stopped pruning at nodes where every move so far loses to a mate
 #: (modern-16ply 44674 -> 45766), then 147,111 until the FFA search took
 #: mated seats out at once (classic-24ply-ffa 3699 -> 3772), then 147,184
-#: until History and HistoryMalus did (every Teams position).
-BENCH_PINS = [19501, 32593, 58496, 3772, 13140]
+#: until History and HistoryMalus did (every Teams position), then 127,502
+#: until FFATempo did (classic-24ply-ffa 3772 -> 3744).
+BENCH_PINS = [19501, 32593, 58496, 3744, 13140]
 
 #: The pruning toggles built after the bench was pinned, each with the default
 #: its A/B gave it. (name, setter, getter, which bench positions it must move:
@@ -3219,7 +3224,8 @@ SEARCH_TOGGLES = (
     ("FFAMateAtOnce", core.set_ffa_mate_at_once, core.ffa_mate_at_once_enabled,
      "ffa", True),
     ("FFAQuiesce", core.set_ffa_quiesce, core.ffa_quiesce_enabled, "ffa", False),
-    ("FFATempo", core.set_ffa_tempo, core.ffa_tempo_enabled, "ffa", False),
+    # CONFIRMED at movetime 100 (docs/AB.md).
+    ("FFATempo", core.set_ffa_tempo, core.ffa_tempo_enabled, "ffa", True),
 )
 
 
@@ -3550,7 +3556,7 @@ def _paranoid_job(index):
         tested += 1
     core.set_ffa_mate_at_once(True)
     core.set_ffa_quiesce(False)
-    core.set_ffa_tempo(False)
+    core.set_ffa_tempo(True)
     for setter, was in restore:
         setter(was)
     # Did any line in this position actually eliminate somebody? Counted so
@@ -3672,7 +3678,7 @@ def _leaf_job(index):
                                  % (got, want, root, b.to_fen4()))
     finally:
         core.set_ffa_quiesce(False)
-        core.set_ffa_tempo(False)
+        core.set_ffa_tempo(True)
         core.set_ffa_mate_at_once(True)
         for setter, was in restore:
             setter(was)
@@ -3713,6 +3719,7 @@ def test_ffa_quiesce(workers=1):
             for root in range(4):
                 if not b.alive[root]:
                     continue
+                core.set_ffa_tempo(False)
                 off = core.ffa_leaf(b, root)
                 if off != search._eval_for(b, root):
                     continue                    # a mate or a claim, not a leaf
@@ -3728,7 +3735,7 @@ def test_ffa_quiesce(workers=1):
                 if on - off != want[key]:
                     wrong.append((key, on - off))
     finally:
-        core.set_ffa_tempo(False)
+        core.set_ffa_tempo(True)
         core.unload_net()
     check("FFATempo adds its value for the live seats and who still moves",
           not wrong and set(seen) == set(want),

@@ -836,8 +836,8 @@ def ffa_quiesce_enabled():
 
 def set_ffa_tempo(on):
     """Correct an FFA leaf for whose turn it is, which the net cannot see. Does
-    nothing without a net. Default off, PENDING its A/B (docs/AB.md). The table
-    keeps scores from before the change: clear it."""
+    nothing without a net, and the values are fitted to net-ffa3. Default on:
+    +22.57 +/- 4.99 at movetime 100 (docs/AB.md). The table keeps scores from before the change: clear it."""
     load().tt_set_ffa_tempo(1 if on else 0)
 
 

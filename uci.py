@@ -412,8 +412,9 @@ class Engine:
         print("option name FFAMateAtOnce type check default true")
         # Captures below depth 0. Pending its A/B.
         print("option name FFAQuiesce type check default false")
-        # A leaf corrected for whose turn it is. Pending its A/B.
-        print("option name FFATempo type check default false")
+        # A leaf corrected for whose turn it is, fitted to net-ffa3. +22.57 +/-
+        # 4.99 at movetime 100 (docs/AB.md).
+        print("option name FFATempo type check default true")
         # A draw the search is walking into has to score as one. Off is for
         # measuring the difference, not for playing.
         print("option name Repetitions type check default true")
