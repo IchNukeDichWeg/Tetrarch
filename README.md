@@ -191,7 +191,7 @@ tetrarch/           board, movegen x2, search root, eval, NNUE, PGN4, C binding
 src/c/tetrarch.c    board, movegen, perft, eval, transposition table, search
 nets/               quantised nets the engine loads
 books/              the FFA opening book
-scripts/            campaigns on rented machines, the progress graph
+scripts/            campaigns on rented machines, the progress graph, a thread probe
 gui/                viewer.html (standalone), play.html, app.py (the engine behind both)
 docs/               rules, results, perft, protocol, releasing
 ```
