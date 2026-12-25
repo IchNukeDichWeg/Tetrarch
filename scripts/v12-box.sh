@@ -20,6 +20,10 @@
 #                    games. The two repair much of the same fault, so "tempo" does
 #                    not say what this one does.
 #
+# It ran on 24.12.2026 with tree 99161ca. Since then History, HistoryMalus and FFATempo
+# are on by default, so "malus", "tempo" and "both" need the options off for side B
+# (--opt-b), or they play the same engine twice.
+#
 # Instrument: FIXED TIME, hash 16, workers nproc / 2. Teams classic from random
 # openings at movetime 200, FFA from books/book-ffa20k.txt at movetime 100. The
 # Threads matches need two cores for one engine, so they get nproc / 4 workers and

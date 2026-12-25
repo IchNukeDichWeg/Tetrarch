@@ -85,6 +85,63 @@ through the same aliased pairing and has not been re-run.
 
 ## Results
 
+### v12 against v11 -- CONFIRMED in both modes at fixed time
+
+One match per mode, run in the night of 24.12.2026 on an EPYC 7R32 with 48 workers. A is
+tree 99161ca with the options that v12 turns on: History and HistoryMalus in Teams,
+FFATempo in FFA. B is the v11 tag, built in its own clone. Both sides play the same nets.
+
+```
+Instrument  Teams: movetime 200, classic, net-v5, hash 16, seed 135    FFA: movetime 100, book-ffa20k, net-ffa3, hash 16, seed 134
+Elo         Teams +186.61 +/- 7.31 (2500 complete rotations)
+            FFA   +21.48 +/- 5.35 at least, +60.19 +/- 5.36 at most (see below)
+Games       Teams 10,000   score 7,454.00 (74.5%)
+            FFA   10,000   549 of them without a score
+Dist        Teams 3, 0, 70, 1, 621, 12, 1055, 13, 725
+            FFA   3, 10, 46, 103, 192, 240, 343, 298, 303, 212, 156, 71, 22 (1999 complete rotations)
+```
+
+**The FFA number is a range because v11 made an illegal move in 549 games.** v11 takes a
+mated player out when that player's turn comes, the corrected rules do it at once. After
+such a mate v11 can have another player to move than the board has. `match.py` gives a game
+no score when one of the three B seats fails, and leaves its rotation out. That happens
+only in games where a player is already out, so the 1,999 rotations that are left are not a
+fair sample, and their +43.08 +/- 5.85 is not the result. All 10,000 games counted:
+
+| the 549 games counted as | v12 against v11 |
+|---|---|
+| a loss for v12 | **+21.48 +/- 5.35** |
+| the mean of the scored games | +43.10 +/- 5.10 |
+| a win for v12 | +60.19 +/- 5.36 |
+
+A replay of all games under both rule sets confirms the cause. The current rules accept
+every recorded move. v11 also stops reading a game at a move it rejects and plays on from
+the older position, but that touched only 5 of the 9,451 scored games.
+
+**Without FFATempo it stays open** whether the corrected rules alone gain anything. The
+same match with FFATempo off (seed 124, cut at 01:47 CET after 9,506 games, 444 of them
+without a score) gives -2.50 +/- 5.31 to +30.08 +/- 5.28.
+
+### Tried for v12 and not used
+
+From the same night and the same machine, against the tree of that time, all at fixed time
+(Teams movetime 200, FFA movetime 100):
+
+| change | mode | games | Elo | verdict |
+|---|---|---|---|---|
+| FFAQuiesce | FFA | 10,000 | -60.97 +/- 5.36 | REJECTED |
+| net-ffa4 over net-ffa3 | FFA | 10,000 | +2.02 +/- 5.00 | NULL, net-ffa3 stays |
+| RFPMargin 100 instead of 150 | Teams | 10,000 | -1.91 +/- 6.22 | NULL |
+| RFPMargin 100, HistoryMalus on both sides | Teams | 8,975 | -21.57 +/- 6.61 | REJECTED |
+| Threads=2 | Teams | 4,000 | -15.12 +/- 9.41 | loses, default stays 1 |
+| Threads=2 | FFA | 4,000 | -14.72 +/- 7.99 | loses, default stays 1 |
+
+net-ffa4 was trained on 299,928 games that net-ffa3 played against itself. Held-out loss
+was best after epoch 1 of 4 (0.00897). At 20,000 nodes it screened at +23.66 +/- 11.13 over
+2,000 games, and at fixed time nothing of that is left.
+
+The match with HistoryMalus on both sides was cut at 01:48 CET, short of 10,000 games.
+
 ### Speed code and 15 bug fixes against the v11 candidate -- no loss found, SHIPPED
 
 One match per mode of the bug fixes up to 0182248 plus the five speed changes below,
@@ -622,8 +679,8 @@ Both CONFIRMED at this instrument.
 **+155.54 +/- 11.10**, Dist 4, 0, 51, 8, 258, 11, 433, 11, 224.
 **RFP: CONFIRMED at both instruments, default on.** The caution above was
 wrong in direction: the clock gained more than the node count did, so the
-extra evaluation is repaid by the subtrees it never enters. Margin 100 as a
-second arm is still untried.
+extra evaluation is repaid by the subtrees it never enters. Margin 100 was
+tried later and is no gain ("Tried for v12 and not used").
 
 **Fixed-time A/B for NullMove on top of RFP**, same instrument:
 **+27.33 +/- 10.09**, Dist 33, 1, 193, 13, 398, 18, 271, 4, 69.
@@ -2040,8 +2097,8 @@ About 15.5σ, and the confirm came in **above** the screen. The largest single
 gain in the engine, on the one feature predicted to lose. Released as **v5**.
 
 The general lesson is worth keeping: **chess intuition about the relative value
-of a feature does not transfer to a four-seat game.** History and PVS both
-underperformed their chess reputations here; check evasions massively
+of a feature does not transfer to a four-seat game.** History (until it got a malus) and
+PVS both underperformed their chess reputations here; check evasions massively
 overperformed. All three were misjudged in the same direction -- by assuming
 chess proportions.
 
@@ -2147,7 +2204,17 @@ budget. The generation box spends all of it, so the curve is shifted there and
 movetime 200 may genuinely reach deeper than 100 does. The deviation is
 recorded rather than assumed harmless.
 
-### FFA quiescence -- built 22.12.2026, default off, PENDING its A/B
+### FFA quiescence -- REJECTED at fixed time, -60.97 +/- 5.36, default off
+
+```
+Instrument  FFA, movetime 100, book-ffa20k, net-ffa3, hash 16, 48 workers, EPYC 7R32, seed 122
+Elo         -60.97 +/- 5.36 (2500 complete rotations)
+Games       10,000   score 4,131.50 (41.3%)
+Dist        41, 94, 247, 342, 385, 386, 362, 275, 204, 102, 40, 20, 2
+```
+
+It gained at 20,000 nodes and loses at fixed time. The extra nodes per depth are part of
+that. Whether they explain all of it has not been looked into.
 
 `FFAQuiesce`: at depth 0 the FFA search goes on with captures for up to six plies.
 Without it a leaf is the evaluation, also in the middle of an exchange, so
@@ -2171,7 +2238,7 @@ All against the same tree with it off, 20,000 nodes, net-ffa3, the FFA book:
 The bold version is in the tree. It gains about half of what the prototype did under
 the old rules; why was not measured. It costs depth: 320 book positions to depth 6
 take 24 to 29% more nodes with it (the median position 36 to 46%), at about the same
-speed. So the gain at fixed nodes is not one at fixed time until that is measured.
+speed. So the gain at fixed nodes did not have to be one at fixed time, and it was not.
 
 ### FFA leaves and whose turn it is -- CONFIRMED +22.57 +/- 4.99 at fixed time, default on
 
@@ -2206,7 +2273,22 @@ rules before 22.12.2026. The confirm above is of the table for `FFAQuiesce` off;
 other one has not played a match. Another net needs another table, and until it has one a
 match between two FFA nets plays both with the values of net-ffa3.
 
-### Threads -- built 22.12.2026, default 1, PENDING its A/B
+### Threads -- two threads LOSE at fixed time, default 1
+
+```
+Instrument  Threads=2 against 1, hash 16, 24 workers, EPYC 7R32 (96 hardware threads)
+            Teams: movetime 200, classic, net-v5, seed 128    FFA: movetime 100, book-ffa20k, net-ffa3, seed 129
+Elo         Teams -15.12 +/- 9.41 (1000 complete rotations)   FFA -14.72 +/- 7.99 (1000 complete rotations)
+Games       Teams 4,000   score 1,913.00 (47.8%)
+            FFA   4,000   score 1,915.33 (47.9%)
+Dist        Teams 50, 2, 242, 21, 438, 8, 212, 3, 24
+            FFA   3, 22, 60, 75, 140, 145, 194, 138, 111, 65, 34, 11, 2
+```
+
+A second thread should help or do nothing, so something is wrong and the cause is not
+known. It is not less time: on an M5 Pro two threads used slightly more of it (191.9 ms
+against 187.4 ms of 200 in Teams, 98.7 against 92.9 of 100 in FFA). Only two threads were
+measured. Until this is explained, 1 is the setting to play with.
 
 `Threads` runs the same search several times at once on one hash table (Lazy SMP).
 The first thread plays: its score, its move and its limits are the only ones that

@@ -3366,7 +3366,7 @@ void tt_set_lmp_params(int max_depth, int base)
     lmp_base = base < 1 ? 1 : base;
 }
 
-/* --- null-move pruning (toggle: off by default, pending its A/B) ----------
+/* --- null-move pruning (toggle: on by default, see docs/AB.md) ------------
  *
  * Pass, and search the result shallower with a null window at beta. If our
  * team is still above beta after handing the opponents a free move, the real
@@ -3414,7 +3414,7 @@ void tt_set_null_params(int min_depth, int r)
     null_r = r < 1 ? 1 : r;
 }
 
-/* --- reverse futility pruning (toggle: off by default, pending its A/B) ----
+/* --- reverse futility pruning (toggle: on by default, see docs/AB.md) ------
  *
  * Also called static null move: at shallow depth, a static evaluation that
  * already beats beta by a margin per remaining ply returns without searching.
@@ -3437,7 +3437,8 @@ void tt_set_null_params(int min_depth, int r)
  *   movetime 200         +155.54 +/- 11.10   4,000 games
  * The worry above did not hold: the clock gained MORE than the node count,
  * so the extra evaluation is repaid by the subtrees it never enters. Margin
- * 100 as a second arm is still untried. See docs/AB.md. */
+ * 100 was tried later: -1.91 +/- 6.22 at movetime 200, and -21.57 +/- 6.61
+ * with HistoryMalus on. See docs/AB.md. */
 static int use_rfp = 1;
 static int rfp_max_depth = 3;
 static int rfp_margin = 150;
@@ -3651,8 +3652,8 @@ static void killers_clear(void) { memset(killers, 0, sizeof(killers)); }
  *
  * Scores land in [0, KILLER_BASE), with HistoryMalus in (-KILLER_BASE,
  * KILLER_BASE), strictly below the second killer. FFA does not use them. They are
- * only consulted when the toggle is on -- with it off, score_moves produces
- * byte-identical output, which selftest pins.
+ * only consulted when the toggle is on -- with it off, score_moves gives what it
+ * gave before there was a history.
  *
  * The update uses the usual gravity rule: adding `bonus - h*bonus/MAX` pulls
  * large entries toward MAX instead of letting them run away, so the table
@@ -3810,7 +3811,7 @@ static int score_moves(const TtBoard *b, const uint32_t *restrict moves,
  * score), [i+1, n) is still non-increasing, and nothing outside the scan
  * writes the scores -- so every later call at this node would pick its own
  * index and swap nothing too, and the caller stops calling. That is the
- * common case, not a corner: with history off every plain quiet scores 0, so
+ * common case in FFA, not a corner: with no history every plain quiet scores 0, so
  * the tail after the last capture and killer is one flat run, and each pick
  * from it was an O(n - i) scan that changed nothing. Skipping those scans
  * cannot reorder anything. A scan that swaps reports 0 even if the swap left
@@ -5057,7 +5058,10 @@ static uint64_t paranoid_key(const TtBoard *b, int root)
     return k;
 }
 
-/* --- FFA quiescence (FFAQuiesce, default off, PENDING) ---------------------
+/* --- FFA quiescence (FFAQuiesce, REJECTED, default off) --------------------
+ *
+ * -60.97 +/- 5.36 at movetime 100 over 10,000 games, after +30.30 +/- 15.45 at
+ * 20,000 nodes.
  *
  * Without it an FFA leaf is the evaluation, also in the middle of an exchange:
  * straight after a capture by the root seat it looks won. With it the line goes on with captures below depth 0, where

@@ -825,7 +825,7 @@ def ffa_mate_at_once_enabled():
 
 def set_ffa_quiesce(on):
     """Follow captures below depth 0 in the FFA search. An opponent takes from
-    the root or passes. Default off, PENDING its A/B (docs/AB.md). The table
+    the root or passes. Default off, REJECTED at fixed time (docs/AB.md). The table
     keeps scores from before the change: clear it."""
     load().tt_set_ffa_quiesce(1 if on else 0)
 
@@ -1139,7 +1139,7 @@ _threads = 1
 
 
 def set_threads(count):
-    """Search with `count` threads (Lazy SMP). Default 1, PENDING its A/B
+    """Search with `count` threads (Lazy SMP). Default 1: two lost at fixed time
     (docs/AB.md)."""
     global _threads
     while len(_copies) < count - 1:

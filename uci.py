@@ -366,7 +366,7 @@ class Engine:
         print("option name Mode type combo default teams var teams var ffa")
         print("option name Hash type spin default %d min 1 max 65536"
               % core.DEFAULT_TT_MB)
-        # Pending its A/B. The threads share the hash table; `go nodes` counts
+        # Two threads lost at fixed time (docs/AB.md). The threads share the hash table; `go nodes` counts
         # the first one's nodes, and MultiPV above 1 uses one thread.
         print("option name Threads type spin default 1 min 1 max 256")
         # Two evals in one binary, so the NNUE-vs-hand A/B is a single
@@ -391,8 +391,7 @@ class Engine:
         print("option name LMPMaxDepth type spin default 3 min 0 max 8")
         print("option name LMPBase type spin default 4 min 1 max 32")
         print("option name QSEvasions type check default true")
-        # Built, default OFF, each pending its own A/B (docs/AB.md). None is
-        # exact. NullMove and RFP are Teams-only; the FFA* three touch only the
+        # Each at the default its A/B gave it (docs/AB.md). None is exact. NullMove and RFP are Teams-only; the FFA* three touch only the
         # paranoid search and share the LMR/LMP parameters above.
         print("option name NullMove type check default true")
         print("option name NullMoveMinDepth type spin default 3 min 2 max 16")
@@ -410,7 +409,7 @@ class Engine:
         # The rule: a mated seat leaves at once. Off is the old search, for
         # measuring; the game itself follows the rule either way.
         print("option name FFAMateAtOnce type check default true")
-        # Captures below depth 0. Pending its A/B.
+        # Captures below depth 0. Rejected: -60.97 +/- 5.36 at movetime 100.
         print("option name FFAQuiesce type check default false")
         # A leaf corrected for whose turn it is, fitted to net-ffa3. +22.57 +/-
         # 4.99 at movetime 100 (docs/AB.md).
