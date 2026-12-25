@@ -751,6 +751,8 @@ int tt_ffa_elim_points(void) { return FFA_ELIM_POINTS; }
 /* Defined below, with the ray geometry it needs (§8.3). */
 static int ffa_multicheck_points(const TtBoard *b, int frm, int to,
                                  int victim_sq, int rook_to, int mover);
+/* The kings that the last FFA tt_make found for 8.3, one bit a seat. */
+static int made_checks;
 
 /* What the mover scores for taking `victim`. Dead seats' pieces are worth
  * nothing (9.1) -- they stay on the board as obstacles, and DEAD_UNKNOWN owns
@@ -1181,22 +1183,21 @@ static int line_opened(const TtBoard *b, int k, int hole, int owner)
 static int ffa_multicheck_points(const TtBoard *b, int frm, int to,
                                  int victim_sq, int rook_to, int mover)
 {
-    int seat, checked = 0, missed = 0;
-    if (b->mode != MODE_FFA) return 0;
+    int seat, checked = 0, hits = 0, knight = P.pc_type[b->sq[to]] == KNIGHT;
     for (seat = 0; seat < 4; seat++) {
         int k = b->kings[seat];
         if (seat == mover || !b->alive[seat] || k < 0) continue;
-        if (piece_attacks(b, to, k) || line_opened(b, k, frm, seat)
+        /* The two table reads answer for most kings: not on a line at all. */
+        if ((knight ? knight_hit[(k - to) & 255]
+                    : ray_step[k][to] && piece_attacks(b, to, k))
+            || (ray_step[k][frm] && line_opened(b, k, frm, seat))
             || (victim_sq >= 0 && line_opened(b, k, victim_sq, seat))
-            || (rook_to >= 0 && piece_attacks(b, rook_to, k))) checked++;
-        /* There are at most three other kings, so two misses leave one hit
-         * at most, and only two or more pays. Nearly every move hits no king
-         * at all, so this skips the third test on nearly every make without
-         * changing a single award. Gathering the candidate kings first and
-         * testing a third only after a hit came out SLOWER (+0.46% FFA
-         * instructions): the gather cost more than the test it saved. */
-        else if (++missed == 2) return 0;
+            || (rook_to >= 0 && piece_attacks(b, rook_to, k))) {
+            checked++;
+            hits |= 1 << seat;
+        }
     }
+    made_checks = hits;
     return FFA_MULTICHECK_POINTS[checked];
 }
 
@@ -4728,72 +4729,49 @@ static void ffa_restore(TtBoard *b, int seat, const FfaUndo *u)
  * old rule: a mate is only seen on the mated seat's own turn, the seat that
  * moved last before that is paid, and another seat can still break the mate.
  * The game itself follows the rule either way, so off is for measuring.
- * PENDING: no A/B yet. It costs 12% more instructions a node. */
+ * PENDING: no A/B yet. It costs 2% more instructions a node. */
 static int use_ffa_mate_at_once = 1;
 
 void tt_set_ffa_mate_at_once(int on) { use_ffa_mate_at_once = on ? 1 : 0; }
 int tt_get_ffa_mate_at_once(void) { return use_ffa_mate_at_once; }
 
 /* Which seats are in check at each ply of the line being searched, one bit a
- * seat, and the move that led there. Asking tt_is_attacked for three kings at
- * every leaf cost 36% more instructions a node; carrying the answer costs 12%
- * (12 positions of book-ffa20k, net-ffa3, M5 Pro, the same node counts). */
+ * seat, and the kings the move that led there newly checks. Asking
+ * tt_is_attacked for three kings at every leaf cost 36% more instructions a
+ * node, carrying the answer and looking again at the squares of the move 12%.
+ * tt_make has to find the new checks for 8.3 anyway, and with those the rule
+ * costs 2% (40 positions of docs/progress.json, net-ffa3, M5 Pro). */
 static uint8_t chk_at[MAX_DEPTH + 2];
-static uint32_t via_move[MAX_DEPTH + 2];     /* 0: no move, scan every king */
-static int16_t via_victim[MAX_DEPTH + 2];    /* the en-passant pawn, or -1 */
+static int8_t via_hits[MAX_DEPTH + 2];       /* for ffa_checks */
 static int8_t via_fallen[MAX_DEPTH + 2];     /* see ffa_fallen */
 
-/* Is `king` attacked along the line, or by the knight jump, that `x` lies on?
- * The part of tt_is_attacked that a change on square `x` can alter. */
-static int attacked_through(const TtBoard *b, int king, int x, unsigned hm)
+/* The seats in check after a legal move, given those before it (`was`) and the
+ * kings 8.3 counts for that move (`hits`, from made_checks). A seat that was not
+ * in check is in check now exactly when 8.3 counts its king: a new check comes
+ * from the piece that moved or over a square it left empty. (The mover has to be
+ * alive, as it always is.) One that was in check is asked again. `hits` = -1
+ * scans every king. */
+static int ffa_checks(const TtBoard *b, int was, int hits)
 {
-    int df = (x & 15) - (king & 15), dr = (x >> 4) - (king >> 4);
-    int af = df < 0 ? -df : df, ar = dr < 0 ? -dr : dr, d, t;
-    unsigned want, cl;
-    uint8_t p;
-
-    if (af && ar && af != ar) {
-        p = b->sq[x];
-        return af + ar == 3 && (att_class[p] & AC_KNIGHT) && (att_cbit[p] & hm);
-    }
-    d = (df > 0) - (df < 0) + 16 * ((dr > 0) - (dr < 0));
-    want = af && ar ? AC_DIAG : AC_ORTHO;
-    t = (king + d) & 255;
-    p = b->sq[t];
-    if (p) {
-        if (!(att_cbit[p] & hm)) return 0;
-        cl = att_class[p];
-        if (cl & (want | AC_KING)) return 1;
-        if (cl & AC_PAWN) {
-            const int32_t *tk = P.pawn_takes[P.pc_color[p]];
-            return tk[0] == -d || tk[1] == -d;
-        }
-        return 0;
-    }
-    do t = (t + d) & 255; while (!(p = b->sq[t]));
-    return (att_class[p] & want) && (att_cbit[p] & hm);
-}
-
-/* The seats in check after the legal move `m`, given those before it. A seat
- * that was not in check can only be attacked through a square the move touched,
- * and the mover is not in check. `m` = 0 scans every king. */
-static int ffa_checks(const TtBoard *b, int was, uint32_t m, int victim)
-{
-    int c, out = 0, mover = m ? P.pc_color[b->sq[MV_TO(m)]] : -1;
-    int full = !m || MV_FLAG(m) == F_CASTLE_SHORT || MV_FLAG(m) == F_CASTLE_LONG;
-    unsigned live = 0;
-    for (c = 0; c < 4; c++) if (b->alive[c]) live |= 1u << c;
+    int c, out = hits;
+    if (hits >= 0 && !was) return hits;
+    if (hits < 0) { out = 0; was = 15; }
     for (c = 0; c < 4; c++) {
         int k = b->kings[c];
-        unsigned hm = live & ~(1u << c);
-        if (!(live >> c & 1) || k < 0 || c == mover) continue;
-        if (full || (was >> c & 1) ? tt_is_attacked(b, k, c)
-            : attacked_through(b, k, MV_TO(m), hm)
-              || attacked_through(b, k, MV_FROM(m), hm)
-              || (victim >= 0 && attacked_through(b, k, victim, hm)))
-            out |= 1 << c;
+        if (!(was >> c & 1)) continue;
+        if (b->alive[c] && k >= 0 && tt_is_attacked(b, k, c)) out |= 1 << c;
+        else out &= ~(1 << c);
     }
     return out;
+}
+
+/* made_checks for ffa_checks, right after the tt_make of `m`. Every king is asked
+ * after a king was taken, because 8.3 still counts its owner as an attacker, and
+ * after castling, because 8.3 does not look at the square the rook left. */
+static inline int hits_of(uint32_t m, const TtUndo *u)
+{
+    return u->out || MV_FLAG(m) == F_CASTLE_SHORT || MV_FLAG(m) == F_CASTLE_LONG
+         ? -1 : made_checks;
 }
 
 /* ffa_checks against a scan of every king, over the legal moves here and the
@@ -4802,11 +4780,11 @@ int tt_ffa_check_disagreements(TtBoard *b, int depth)
 {
     uint32_t buf[MAX_MOVES];
     TtUndo u;
-    int n = tt_gen_legal(b, buf), i, bad = 0, was = ffa_checks(b, 0, 0, -1);
+    int n = tt_gen_legal(b, buf), i, bad = 0, was = ffa_checks(b, 0, -1);
     for (i = 0; i < n; i++) {
         tt_make(b, buf[i], &u);
-        bad += ffa_checks(b, was, buf[i], u.victim_sq)
-               != ffa_checks(b, 0, 0, -1);
+        bad += ffa_checks(b, was, hits_of(buf[i], &u))
+               != ffa_checks(b, 0, -1);
         if (depth > 1) bad += tt_ffa_check_disagreements(b, depth - 1);
         tt_unmake(b, buf[i], &u);
     }
@@ -4897,7 +4875,7 @@ static int ffa_mated_by_fallen(TtBoard *b, int fallen)
 /* For selftest: ffa_next_mated from any position, against game.next_out. */
 int tt_ffa_next_mated(TtBoard *b)
 {
-    return ffa_next_mated(b, 1, ffa_checks(b, 0, 0, -1));
+    return ffa_next_mated(b, 1, ffa_checks(b, 0, -1));
 }
 
 /* For selftest: take each live seat out and put it back. Counts a key that is
@@ -5176,8 +5154,7 @@ static int32_t ffa_quiesce(TtBoard *b, int depth, int32_t alpha, int32_t beta,
             tt_unmake(b, m, &u);
             continue;
         }
-        via_move[ply + 1] = m;
-        via_victim[ply + 1] = u.victim_sq;
+        via_hits[ply + 1] = (int8_t)hits_of(m, &u);
         via_fallen[ply + 1] = (int8_t)ffa_fallen(b, &u, me);
         score = paranoid(b, depth - 1, alpha, beta, root, ply + 1);
         tt_unmake(b, m, &u);
@@ -5199,7 +5176,7 @@ static int32_t ffa_quiesce(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         /* 2: the pass ended an en passant chance. That may have been somebody's
          * only way out of a check, so the mate test has to run again. */
         null_into[ply + 1] = nu.ep_target >= 0 ? 2 : 1;
-        via_move[ply + 1] = 0;
+        via_hits[ply + 1] = -1;
         via_fallen[ply + 1] = -1;
         score = paranoid(b, depth, alpha, beta, root, ply + 1);
         null_into[ply + 1] = 0;
@@ -5240,7 +5217,7 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
                                && ffa_claimant(b) >= 0))
         && ffa_alive_count(b) > 1 && ffa_mated_by_fallen(b, via_fallen[ply])) {
         FfaUndo eu;
-        via_move[ply + 1] = 0;
+        via_hits[ply + 1] = -1;
         via_fallen[ply + 1] = -1;
         ffa_eliminate_after(b, me, via_fallen[ply], &eu);
         best = paranoid(b, depth, alpha, beta, root, ply + 1);
@@ -5329,12 +5306,12 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
         checks = chk_at[ply];
     } else if (use_ffa_mate_at_once && ply < MAX_DEPTH - 2) {
         int out = -1;
-        checks = ffa_checks(b, chk_at[ply - 1], via_move[ply], via_victim[ply]);
+        checks = ffa_checks(b, chk_at[ply - 1], via_hits[ply]);
         chk_at[ply] = (uint8_t)checks;
         if (checks) out = ffa_next_mated(b, depth <= 0, checks);
         if (out >= 0) {
             FfaUndo eu;
-            via_move[ply + 1] = 0;
+            via_hits[ply + 1] = -1;
             via_fallen[ply + 1] = -1;
             ffa_eliminate(b, out, &eu);
             best = paranoid(b, depth, alpha, beta, root, ply + 1);
@@ -5401,8 +5378,7 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
             continue;
         }
         legal++;
-        via_move[ply + 1] = moves[i];
-        via_victim[ply + 1] = u.victim_sq;
+        via_hits[ply + 1] = (int8_t)hits_of(moves[i], &u);
         via_fallen[ply + 1] = (int8_t)ffa_fallen(b, &u, me);
         if (use_ffa_lmr && quiet && !in_chk && legal > lmr_min_move
             && depth >= lmr_min_depth) {
@@ -5449,7 +5425,7 @@ static int32_t paranoid(TtBoard *b, int depth, int32_t alpha, int32_t beta,
          * played, and each elimination strictly shrinks the alive mask, so
          * this can recurse at most three times. */
         FfaUndo eu;
-        via_move[ply + 1] = 0;
+        via_hits[ply + 1] = -1;
         via_fallen[ply + 1] = -1;
         ffa_eliminate(b, me, &eu);
         best = paranoid(b, depth, alpha, beta, root, ply + 1);
@@ -5503,7 +5479,7 @@ static void tt_search_ffa(TtBoard *b, int depth, TtResult *out)
 
     nn_single_begin(b, me);
     ffa_root_claimable = ffa_claimant(b) >= 0;
-    chk_at[0] = (uint8_t)ffa_checks(b, 0, 0, -1);
+    chk_at[0] = (uint8_t)ffa_checks(b, 0, -1);
     moves = search_buf[0];
     scores = order_buf[0];
     if (root_only) {
@@ -5532,8 +5508,7 @@ static void tt_search_ffa(TtBoard *b, int depth, TtResult *out)
         }
         legal++;
         if (legal == 1) best_move = moves[i];
-        via_move[1] = moves[i];
-        via_victim[1] = u.victim_sq;
+        via_hits[1] = (int8_t)hits_of(moves[i], &u);
         via_fallen[1] = (int8_t)ffa_fallen(b, &u, me);
         score = paranoid(b, depth - 1, best, INF_SCORE, me, 1);
         tt_unmake(b, moves[i], &u);
@@ -5659,9 +5634,8 @@ int32_t tt_ffa_leaf(TtBoard *b, int root)
     rep_keys[rep_root] = b->key;
     nn_single_begin(b, root);
     ffa_root_claimable = ffa_claimant(b) >= 0;
-    chk_at[0] = (uint8_t)ffa_checks(b, 0, 0, -1);
-    via_move[1] = 0;
-    via_victim[1] = -1;
+    chk_at[0] = (uint8_t)ffa_checks(b, 0, -1);
+    via_hits[1] = -1;
     via_fallen[1] = -1;
     score = paranoid(b, 0, -INF_SCORE, INF_SCORE, root, 1);
     nn_single_end();
