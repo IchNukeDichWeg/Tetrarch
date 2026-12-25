@@ -3455,7 +3455,7 @@ void tt_set_rfp_params(int max_depth, int margin)
 /* --- FFA: killers and late-move pruning/reduction in the paranoid search ---
  *
  * The paranoid loop had none of the Teams search's shallow pruning: no
- * killers (it passes ply -1 to score_moves), no LMR, no LMP. A ply there costs
+ * killers (it passes ply -1 to score_specials), no LMR, no LMP. A ply there costs
  * a median 17x the one before it against Teams' 3.5x, which is exactly the
  * regime where LMR and LMP bought Teams a whole ply. Each is its own toggle
  * and its own A/B; the default each carries is the one its A/B gave it.
@@ -3760,12 +3760,9 @@ static int score_moves(const TtBoard *b, const uint32_t *restrict moves,
                        int32_t *restrict scores, int n, uint32_t ttmove,
                        int ply, int *loud)
 {
-    /* ply >= 0 is not redundant: quiescence passes -1 deliberately, so that
-     * it consults no killer slot, and the upper bound alone lets -1 through
-     * to killers[-1][0..1] -- eight bytes before the array, read for every
-     * quiet move at every qsearch node. It is harmless only by accident of the
-     * current link layout, and SEARCH_PINS depends on qsearch ordering, so the
-     * pinned counts were resting on out-of-bounds memory staying zero.
+    /* Only the two roots call this now, with ply 0; the search below them
+     * scores with score_specials. ply -1 means no killer slot, in both: without
+     * the lower bound it would read killers[-1], in front of the array.
      *
      * With the slots off, both killers read as 0, which no generated move
      * equals (a move never has from == to), so the compare below needs no
@@ -3821,8 +3818,8 @@ static int score_moves(const TtBoard *b, const uint32_t *restrict moves,
  *
  * The FFA search found this first, as pick_move_tail (4c74f17): FFA quiets
  * all score 0, and the scans it skipped were 3.0% of an FFA search. It is
- * here now for the Teams search and both roots. Paranoid has no scored quiets:
- * after the captures and killers its list is already in order.
+ * here now for both roots; the Teams search has it in pick_quiet. Paranoid has
+ * no scored quiets: after the captures and killers its list is already in order.
  *
  * The scan itself is two passes. The first takes the maximum and the
  * non-increasing test with no branch on the data, so gcc vectorises it
@@ -3863,6 +3860,40 @@ static inline int32_t capture_score(const TtBoard *b, uint32_t m)
     int vv = victim_value(b, victim);
     int av = P.piece_value[P.pc_type[b->sq[MV_FROM(m)]]];
     return (1 << 16) + (use_see_order ? tt_see(b, m) : vv * 16 - av);
+}
+
+/* moves[i..n) are plain quiets: their history scores, each packed above the
+ * complemented index as in SP_KEY. A history score is 15 bits and a sign, so 32
+ * bits hold both. */
+static inline void key_quiets(const uint32_t *restrict moves,
+                              int32_t *restrict keys, int n, int i, int me)
+{
+    for (; i < n; i++)
+        keys[i] = history[me][MV_FROM(moves[i])][MV_TO(moves[i])] * 1024
+                  + (1023 - i);
+}
+
+/* pick_move on those keys: the same order, and the same answer for "already
+ * sorted". The largest key names its own place, so the second pass over the
+ * list is gone. The two together were 5% of a Teams search (M5 Pro). */
+static inline int pick_quiet(uint32_t *restrict moves, int32_t *restrict keys,
+                             int n, int i)
+{
+    int j, best, rises = 0;
+    int32_t top = keys[i];
+    uint32_t m = moves[i];
+    for (j = i + 1; j < n; j++) {
+        int32_t k = keys[j];
+        top = k > top ? k : top;
+        rises |= k > keys[j - 1];
+    }
+    if (!rises) return 1;
+    best = 1023 - (top & 1023);
+    if (best == i) return 0;
+    moves[i] = moves[best];
+    moves[best] = m;
+    keys[best] = keys[i] + (i - best);
+    return 0;
 }
 
 /* In: the captures and promotions gen_list found. Out: those plus the TT move
@@ -3984,7 +4015,7 @@ static int32_t qsearch(TtBoard *b, int32_t alpha, int32_t beta, int ply)
     int32_t *scores;
     TtUndo u;
     int n, i, me = b->turn, in_chk = 0, legal = 0, caps, picked = 0;
-    int sorted = 0, ns = 0, only_caps = 0;
+    int sorted = 0, scored = 0, ns = 0, only_caps = 0;
     Special *sp;
     int32_t stand;
 
@@ -4003,19 +4034,15 @@ static int32_t qsearch(TtBoard *b, int32_t alpha, int32_t beta, int ply)
 
     /* Captures only, from the body that also writes the full list, so perft
      * covers it. Each keeps its index in that list, which makes the order the
-     * same as filtering it; tt_gen_split_disagreements is the gate. History
-     * scores quiets, so in check, where they are searched too, it keeps the
-     * full list. */
+     * same as filtering it; tt_gen_split_disagreements is the gate. In
+     * check quiets are searched too, and that takes the full list. */
     moves = search_buf[ply];
     scores = order_buf[ply];
     sp = special_buf[ply];
-    if (in_chk && use_history) {
-        n = tt_gen_pseudo(b, moves);
-        caps = score_moves(b, moves, scores, n, 0, -1, 0);
-    } else if (in_chk) {
+    if (in_chk) {
         n = gen_list(b, moves, sp, &ns);
         ns = score_specials(b, moves, n, sp, ns, 0, -1, &caps, 0);
-        sorted = 1;
+        sorted = !use_history;
     } else {
         /* Captures only, each with the place it has in the full list, so the
          * order they are picked in is the full list's. */
@@ -4036,8 +4063,8 @@ static int32_t qsearch(TtBoard *b, int32_t alpha, int32_t beta, int ply)
     if (in_chk) compute_evasions(b, me, king0, evade);
 
     /* Once the last capture has been picked, everything left is a quiet that
-     * the loop would pick and immediately skip -- and pick_move is a selection
-     * scan, so each of those costs O(n-i) comparisons to reach a `continue`.
+     * the loop would pick and immediately skip -- and a pick is a scan of the
+     * list, so each of those costs O(n-i) comparisons to reach a `continue`.
      * Counting the captures up front lets the loop stop there. It cannot
      * change which moves are searched, in what order, or with what result: the
      * array, the scores and the selection are all untouched, and the tail
@@ -4050,7 +4077,10 @@ static int32_t qsearch(TtBoard *b, int32_t alpha, int32_t beta, int ply)
             int p;
             moves[i] = take_special(sp, &ns, i, &p);
         } else if (ns) pick_special(moves, sp, &ns, i);
-        else if (!sorted) sorted = pick_move(moves, scores, n, i);
+        else if (!sorted) {
+            if (!scored) { key_quiets(moves, scores, n, i, me); scored = 1; }
+            sorted = pick_quiet(moves, scores, n, i);
+        }
         /* In check every legal move is a candidate; otherwise captures only. */
         if (!in_chk && !is_capture(b, moves[i])) continue;
         if (takes_live_king(b, moves[i])) return MATE_SCORE - (ply + 1);
@@ -4338,12 +4368,10 @@ static int32_t alphabeta(TtBoard *b, int depth, int32_t alpha, int32_t beta,
                 /* Only plain quiets are left, and every special outranks
                  * them. Most nodes cut off before this, and the table already
                  * holds what the moves searched here so far have taught it. */
-                int j;
-                for (j = i; j < n; j++)
-                    scores[j] = history[me][MV_FROM(moves[j])][MV_TO(moves[j])];
+                key_quiets(moves, scores, n, i, me);
                 scored = 1;
             }
-            sorted = pick_move(moves, scores, n, i);
+            sorted = pick_quiet(moves, scores, n, i);
         }
         is_capture_before = is_capture(b, moves[i]);
         if (is_capture_before && takes_live_king(b, moves[i])) {
