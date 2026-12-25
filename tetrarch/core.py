@@ -636,8 +636,8 @@ def rep_detect_enabled():
 
 
 def set_history(on):
-    """History-heuristic ordering for the quiet tail. Off by default: at the
-    depths this engine currently reaches it does nothing (docs/AB.md)."""
+    """History-heuristic ordering for the quiet tail, Teams only. On by default
+    together with set_history_malus (docs/AB.md)."""
     load().tt_set_history(1 if on else 0)
 
 
@@ -647,8 +647,8 @@ def history_enabled():
 
 def set_history_malus(on):
     """With set_history(True): a cutoff also counts against the quiet moves
-    tried before it. Does nothing alone. Default off, PENDING its A/B
-    (docs/AB.md)."""
+    tried before it. Does nothing alone. On by default together with history:
+    +176.50 +/- 7.22 at movetime 200 (docs/AB.md)."""
     load().tt_set_history_malus(1 if on else 0)
 
 

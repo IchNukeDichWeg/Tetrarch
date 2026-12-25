@@ -378,11 +378,10 @@ class Engine:
                  else "nets/net-v5.nnue" if os.path.exists(DEFAULT_NET)
                  else "<none>"))
         print("option name Killers type check default true")
-        # Dormant: correct, but structurally dead at the depths
-        # this engine reaches. See docs/AB.md.
-        print("option name History type check default false")
-        # Needs History on, does nothing alone. Pending its A/B.
-        print("option name HistoryMalus type check default false")
+        # Teams only. Together +176.50 +/- 7.22 at movetime 200 (docs/AB.md).
+        # HistoryMalus needs History on, it does nothing alone.
+        print("option name History type check default true")
+        print("option name HistoryMalus type check default true")
         print("option name PVS type check default false")
         print("option name LMR type check default true")
         print("option name LMRMinDepth type spin default 3 min 1 max 16")

@@ -1210,9 +1210,33 @@ on.
 
 The toggle stays so it can be switched off for a future A/B.
 
-### History heuristic -- built, NOT screened: the gate is structurally dead
+### History heuristic with a malus -- CONFIRMED +176.50 +/- 7.22 at fixed time, default on
 
-`setoption name History`, default **off**. Correct and verified (off is
+`History` and `HistoryMalus`, Teams only, both default **on** since 25.12.2026. How it
+works and the screens are at the end of this entry. The confirm, both options on against
+both off, same tree otherwise:
+
+```
+Instrument  Teams, movetime 200, classic, net-v5, hash 16, 48 workers, EPYC 7R32, seed 121
+Elo         +176.50 +/- 7.22 (2500 complete rotations)
+Games       10,000   score 7,342.00 (73.4%)
+Dist        3, 0, 83, 8, 653, 18, 1035, 18, 682
+```
+
+Fixed time gives more than the +118.72 of the screen, although the options cost speed. So
+the log was checked: 9,996 of the 10,000 games differ, no score contradicts how its game
+ended, both teams gain about the same (0.69 to 0.79 for each team and rotation), and so do
+both halves of the match (0.740 and 0.729). It does not come from more thinking time: over
+27 positions at movetime 200 on an M5 Pro a move took 151 ms with the options and 172 ms
+without, and the mean depth was 9.93 against 10.44. The better choice among quiets is worth
+more than that half ply.
+
+The bench goes from 147,184 to 127,502 nodes. With history on, killers no longer shrink
+the start position at depth 6 (12,985 nodes with them, 12,096 without). Whether they still
+gain Elo beside history has not been measured.
+
+**The first look, before the malus.** `setoption name History`, at that time default
+**off**. Correct and verified (off is
 byte-identical to the pinned tree, the toggle reaches the search, the dormant
 code costs −0.1% NPS, inside noise). It has not been A/B'd, deliberately.
 
@@ -1248,7 +1272,7 @@ Left dormant with this note attached, per the doctrine on closing a
 structurally dead gate before spending A/B time.
 
 **Reopened 22.12.2026, with a malus.** `setoption name HistoryMalus` (needs
-History on, default **off**): a cutoff also counts against every quiet that was
+History on): a cutoff also counts against every quiet that was
 tried before it, so scores go below zero and late move pruning keeps better
 quiets. The gate above was measured before late move pruning, null move and
 reverse futility; today a 20,000-node search is deep enough for the table to
@@ -1267,7 +1291,7 @@ not at entry, so it orders by what the moves before them have just taught the
 table: 12.9% fewer nodes to depth 8 over the four Teams bench positions with
 net-v5, and two nodes in three never score a quiet at all. A check of that version
 at 20,000 nodes, classic, 500 games: +112.14 ± 30.72. It still costs 11% NPS (M5 Pro, machine not
-idle). **PENDING:** only a fixed-time match counts that cost.
+idle), which the fixed-time match above includes.
 
 ### Principal variation search -- built, NOT screened: negative at this depth
 
@@ -1295,7 +1319,8 @@ depth 7.
 
 ### The pattern in these two
 
-History and PVS are both dead for the same reason: **the search reaches median
+Written before the malus and before the search got deeper; history has gained since. History
+and PVS are both dead for the same reason: **the search reaches median
 depth 4 at 20,000 nodes** -- one round of four seats. Both are refinements that
 assume depth and good ordering.
 

@@ -3298,7 +3298,7 @@ int tt_get_pvs(void) { return use_pvs; }
  *   Dist: 88, 12, 415, 39, 1002, 45, 681, 16, 202
  * against a null self-test of -2.64 +/- 6.24. See docs/AB.md.
  *
- * It works where history and PVS did not because it attacks the branching
+ * It paid at a time when history and PVS did not, because it attacks the branching
  * factor directly rather than assuming the ordering is already good.
  */
 #define LMR_MAX_MOVE 64
@@ -3643,7 +3643,7 @@ int tt_get_killers(void) { return use_killers; }
 
 static void killers_clear(void) { memset(killers, 0, sizeof(killers)); }
 
-/* --- history heuristic (toggle: off by default, see also HistoryMalus) ---- *
+/* --- history heuristic (toggle: on by default, see also HistoryMalus) ----- *
  *
  * A per-seat from/to table of how often a quiet move caused a cutoff. Killers
  * only order two moves per ply; this orders the whole quiet tail beneath them.
@@ -3662,7 +3662,7 @@ static void killers_clear(void) { memset(killers, 0, sizeof(killers)); }
 #define HISTORY_CAP 400
 
 static int16_t history[4][NSQ][NSQ];
-static int use_history = 0;
+static int use_history = 1;
 
 uint64_t tt_search_makes(void) { return search_makes; }
 uint64_t tt_search_evals(void) { return search_evals; }
@@ -3693,13 +3693,13 @@ static void history_bonus(int seat, uint32_t m, int depth)
  * pruning keeps better ones. Without the malus History only moves up what
  * already worked.
  *
- * PENDING, default off. Screens at 20,000 nodes, 2,000 games each, on a
- * prototype: +118.72 +/- 15.56 on classic, +110.41 +/- 14.79 on modern, and
- * History without it +36.79 +/- 15.29 (docs/AB.md). Screens, not a result:
- * nonzero quiet scores cost sorting time that fixed nodes do not see. */
+ * CONFIRMED together with History, both default on: +176.50 +/- 7.22 at movetime
+ * 200 over 10,000 games on classic. At 20,000 nodes a prototype screened at
+ * +118.72 +/- 15.56 on classic and +110.41 +/- 14.79 on modern, and History
+ * without the malus at +36.79 +/- 15.29 (docs/AB.md). */
 #define MALUS_CAP 1600
 #define TRIED_MAX 128
-static int use_history_malus = 0;
+static int use_history_malus = 1;
 
 void tt_set_history_malus(int on) { use_history_malus = on ? 1 : 0; }
 int tt_get_history_malus(void) { return use_history_malus; }

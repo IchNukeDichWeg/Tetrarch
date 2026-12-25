@@ -1081,12 +1081,14 @@ def test_eval():
 #: d5 trees (where the table absorbs it) do not move.
 #: Re-pinned when NullMove became the default: every d4 and d5 moves (a pass
 #: needs depth >= 3), d1-d3 do not.
+#: Re-pinned when History and HistoryMalus became the default: d5 moves in every
+#: setup, d4 in three and d3 in rg.
 SEARCH_PINS = {
-    "classic": [40, 84, 311, 346, 3227],
-    "modern": [40, 86, 322, 515, 3905],
-    "by": [40, 86, 322, 474, 2815],
-    "byg": [40, 86, 322, 474, 5065],
-    "rg": [40, 80, 342, 402, 3646],
+    "classic": [40, 84, 311, 346, 3324],
+    "modern": [40, 86, 322, 496, 1826],
+    "by": [40, 86, 322, 520, 2720],
+    "byg": [40, 86, 322, 545, 1876],
+    "rg": [40, 80, 324, 402, 3499],
 }
 
 
@@ -1171,8 +1173,8 @@ def _minimax_job(index):
         if core.search(b, depth).score != search.reference_score(b.copy(), depth):
             bad += 1
         tested += 1
-    core.set_history(False)
-    core.set_history_malus(False)
+    core.set_history(True)
+    core.set_history_malus(True)
     for setter, was in restore:
         setter(was)
     return (tested, bad)
@@ -1189,9 +1191,8 @@ def test_search(workers=1):
     # would make every later A/B a comparison against something nobody
     # measured, so the default itself is pinned.
     check("killers default on (confirmed)", core.killers_enabled())
-    check("history default off (dormant)", not core.history_enabled())
-    check("history malus default off (pending)",
-          not core.history_malus_enabled())
+    check("history default on (confirmed)", core.history_enabled())
+    check("history malus default on (confirmed)", core.history_malus_enabled())
     check("pvs default off (dormant)", not core.pvs_enabled())
     check("lmr default on (confirmed)", core.lmr_enabled())
     check("lazy eval default on (confirmed)", core.lazy_eval_enabled())
@@ -1326,7 +1327,10 @@ def test_search(workers=1):
     # Depth 6, not 5: with NullMove default on, the depth-5 start tree is a
     # few thousand nodes and killers happen to grow it (3,227 vs 2,736),
     # while at depth 6 they cut it to 13% and over the bench to 26%. One
-    # shallow tree is noise; the deeper one measures the ordering.
+    # shallow tree is noise; the deeper one measures the ordering. With history
+    # off, because history orders the same quiets and hides most of it (12,985
+    # nodes with killers, 12,096 without).
+    core.set_history(False)
     core.clear_hash()
     on = core.search(start_board("classic"), 6).nodes
     core.set_killers(False)
@@ -1338,8 +1342,9 @@ def test_search(workers=1):
     check("killers shrink the tree", on < off,
           "%.1f%% of the unordered tree" % (100.0 * on / off))
 
-    # History must also reach the search, and must leave the pinned tree alone
-    # while it is off.
+    # History must also reach the search, and the malus must do nothing without
+    # it. History is still off here.
+    core.set_history_malus(False)
     core.clear_hash()
     base = core.search(start_board("classic"), 7).nodes
     core.set_history(True)
@@ -1351,7 +1356,7 @@ def test_search(workers=1):
     core.set_history(False)
     core.clear_hash()
     malus_alone = core.search(start_board("classic"), 7).nodes
-    core.set_history_malus(False)
+    core.set_history(True)
     core.clear_hash()
     check("the malus changes the order history gives, and nothing alone",
           with_malus == 51491 and with_malus not in (with_hist, base)
@@ -1360,7 +1365,7 @@ def test_search(workers=1):
           % (with_hist, with_malus, malus_alone, base))
     check("the history toggle reaches the search", with_hist != base,
           "%d on, %d off at depth 7" % (with_hist, base))
-    check("history off leaves the pinned tree alone",
+    check("history back on restores the pinned tree",
           core.search(start_board("classic"), 5).nodes == SEARCH_PINS["classic"][4])
 
     # PVS must return the SAME score as plain alpha-beta -- it is a node
@@ -3184,7 +3189,7 @@ def test_ffa_points_toggles(workers):
 
 
 #: bench.py's per-position node counts with the default net and the default
-#: toggles -- the signature every bit-exact commit quotes (147,184). Pinned
+#: toggles -- the signature every bit-exact commit quotes (127,502). Pinned
 #: here so a dormant toggle that leaks into the default path fails the gate
 #: rather than a reviewer's arithmetic. Was 597,933 (49806 / 189492 / 111487)
 #: until SEE stopped letting a recapturing king be taken for free, then
@@ -3193,8 +3198,9 @@ def test_ffa_points_toggles(workers):
 #: (every Teams position), then 178,350 until NullMove did, then 146,019
 #: until LMP stopped pruning at nodes where every move so far loses to a mate
 #: (modern-16ply 44674 -> 45766), then 147,111 until the FFA search took
-#: mated seats out at once (classic-24ply-ffa 3699 -> 3772).
-BENCH_PINS = [28786, 55988, 45766, 3772, 12872]
+#: mated seats out at once (classic-24ply-ffa 3699 -> 3772), then 147,184
+#: until History and HistoryMalus did (every Teams position).
+BENCH_PINS = [19501, 32593, 58496, 3772, 13140]
 
 #: The pruning toggles built after the bench was pinned, each with the default
 #: its A/B gave it. (name, setter, getter, which bench positions it must move:
