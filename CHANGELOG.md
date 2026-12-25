@@ -8,6 +8,88 @@ See [`docs/RELEASING.md`](docs/RELEASING.md) for the rules and
 Distribution shown is the nine-bucket seat rotation (score sums 0, 0.5, 1 … 4),
 never a pentanomial -- one opening here is four games, not two.
 
+## v12 -- better use of quiet moves
+
+**v12 -- Teams +186.61 over v11, at fixed time.** The Teams search now remembers which
+quiet moves worked and which ones failed, and tries them in that order. FFA evaluates a
+position with a correction for whose turn it is and also beats v11, by at least +21.48.
+The rules of both modes are corrected in several places.
+
+```
+Elo   | Teams +186.61 +/- 7.31 (95%)
+      | FFA   +21.48 +/- 5.35 at least, +60.19 +/- 5.36 at most (95% each), see below
+SPRT  | none -- fixed-budget confirm, not a sequential test
+Conf  | FIXED TIME, hash 16, workers 48 (nproc / 2) on an EPYC 7R32
+      | Teams: movetime 200, classic, net-v5    FFA: movetime 100, all five setups, book-ffa20k, net-ffa3
+Games | Teams 10,000 (2,500 x 4)   score 7,454.00 (74.5%)
+      | FFA   10,000 (2,500 x 4)   549 of them without a score
+Dist  | Teams 3, 0, 70, 1, 621, 12, 1055, 13, 725 (nine)
+      | FFA   3, 10, 46, 103, 192, 240, 343, 298, 303, 212, 156, 71, 22 (thirteen, 1,999 complete rotations)
+Null  | Teams -3.56 +/- 9.91, FFA -3.62 +/- 7.61, the v9 fixed-time nulls
+Base  | v11
+Bench | 93,846,865 nodes perft, 127,474 search (was 147,111)
+Pins  | depth 5 classic 3,324 (was 3,227), modern 1,826 (was 3,905), the others in selftest.py
+```
+
+**Why FFA has a range.** v11 made an illegal move in 549 of the 10,000 games, always after
+a player had been mated or lost the king: v11 takes that player out later than the rules
+say. Those games have no score. The low value counts all of them as losses for v12, the high
+value as wins.
+
+### What gained
+
+Each against the same tree without it, 10,000 games at fixed time:
+
+| change | mode | Elo |
+|---|---|---|
+| `History` + `HistoryMalus`: quiet moves ordered by past success and failure | Teams | **+176.50 +/- 7.22** |
+| `FFATempo`: a correction for how many opponents move before you | FFA | **+22.57 +/- 4.99** |
+
+### Rules
+
+- FFA: a mated player leaves at once and the player who gave the mate gets the 20 points.
+  Before, the player stayed until their own turn.
+- Taking a king that is still in the game wins in Teams. In FFA its owner is out, and the
+  next player is tested for mate once while the pieces of that owner still attack.
+- FFA: a draw pays 15, 14 or 10 points to each player left, with four, three or two of
+  them. The last stalemate pays both players 10.
+- FFA: checking two kings with one move pays 1 point, three kings 5, whatever the piece.
+- The 50-move draw counts 50 moves for each player still in the game. In FFA the points
+  are part of a repeated position, and a draw comes before a stalemate.
+
+A PGN4 file from v11 or older stops loading where a player moves who is out under these
+rules.
+
+### New
+
+- `MultiPV` gives real lines in FFA.
+- `Hash` goes up to 65,536 MB. A size above the machine's memory is refused.
+- `Threads` runs several searches on one hash table. Leave it at 1, see below.
+- [`docs/PROGRESS.md`](https://github.com/IchNukeDichWeg/Tetrarch/blob/main/docs/PROGRESS.md) shows Elo, depth and speed of every release.
+- More wrong settings are refused by `match.py`, `gen_data.py` and `train.py`, and an
+  edited C source no longer runs on the old library.
+
+### Tried and not used
+
+| change | mode | games | Elo |
+|---|---|---|---|
+| `FFAQuiesce`: follow captures at the end of a line | FFA | 10,000 | -60.97 +/- 5.36 |
+| net-ffa4, trained on 299,928 new games | FFA | 10,000 | +2.02 +/- 5.00 |
+| `RFPMargin` 100 instead of 150 | Teams | 10,000 | -1.91 +/- 6.22 |
+| the same with `HistoryMalus` on both sides | Teams | 8,975 | -21.57 +/- 6.61 |
+| `Threads` 2 instead of 1 | Teams | 4,000 | -15.12 +/- 9.41 |
+| `Threads` 2 instead of 1 | FFA | 4,000 | -14.72 +/- 7.99 |
+
+### Known limits
+
+- Two threads are weaker than one, and the cause is not known yet.
+- The Teams match was played on `classic` only. On `modern` there is only an early screen of
+  `HistoryMalus`: +110.41 +/- 14.79 over 2,000 games at 20,000 nodes.
+- Without `FFATempo` it is open whether FFA gained: -2.50 +/- 5.31 to +30.08 +/- 5.28 over
+  9,506 games.
+- The nets were trained under the old FFA rules. The values of `FFATempo` fit net-ffa3 only.
+- Nothing here was measured on a real clock.
+
 ## v11 -- FFA plays for points
 
 **v11 -- FFA +166.33 over v10, at fixed time.** FFA is won on points, and v10 did not

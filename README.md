@@ -46,10 +46,10 @@ The options that matter for playing and analysis, all set with `setoption`:
 |---|---|---|
 | `Mode` | `teams` | `teams` or `ffa` |
 | `Setup` | `classic` | `classic`, `modern`, `by`, `byg` or `rg` |
-| `Hash` | 64 | in MB. Up to 65536 on `main`, up to 4096 in v11 |
-| `Threads` | 1 | on `main`, not in v11. Its gain is not measured yet |
+| `Hash` | 64 | in MB, up to 65536 |
+| `Threads` | 1 | leave it at 1: two threads lost about 15 Elo in both modes |
 | `Net` | `nets/bundle.txt` | a net file, a bundle, or `none` for the hand evaluation |
-| `MultiPV` | 1 | the best lines instead of one. In FFA on `main`, not in v11 |
+| `MultiPV` | 1 | the best lines instead of one |
 
 The rest are search switches for measuring. [`docs/PROTOCOL.md`](docs/PROTOCOL.md) has
 the protocol.
@@ -68,10 +68,14 @@ harness is certified at −0.31 ± 6.58 after an orientation fix; the fixed-time
 harness at −3.56 ± 9.91 in Teams and −3.62 ± 7.61 in FFA
 ([`docs/AB.md`](docs/AB.md), Harness validity).
 
-**v11 against v10**, fixed time, 10,000 games: **FFA +166.33 ± 5.82** (movetime 100),
-measured before v11's bug fixes and speed changes. Those were measured together against
-the same code without them, in shorter matches: Teams +16.75 ± 7.65 over 6,719 games,
-FFA −2.26 ± 7.29 over 4,725. Rows below that list two instruments give fixed nodes /
+**v12 against v11**, fixed time, 10,000 games in each mode: **Teams +186.61 ± 7.31**
+(movetime 200, `classic`) and **FFA at least +21.48 ± 5.35** (movetime 100). In 549 of the
+FFA games v11 made an illegal move, because it does not know the corrected rules, and those
+games have no score. The value counts them all as losses for v12; counted as wins it is
++60.19 ± 5.36.
+
+The v11 row in FFA was measured before v11's bug fixes and speed changes. Those cost or
+gained nothing that the match could show: −2.26 ± 7.29 over 4,725 games. Rows below that list two instruments give fixed nodes /
 fixed time.
 
 The FFA rows up to v10 were scored with the last seat standing as the winner, but FFA is won on
@@ -82,6 +86,8 @@ transposition table.
 
 | release | feature | Elo | instrument |
 |---|---|---|---|
+| [v12](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v12) | Teams: history ordering with a malus | **+176.50 ± 7.22** | fixed time |
+| [v12](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v12) | FFA: correction for whose turn it is | **+22.57 ± 4.99** | fixed time |
 | [v11](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v11) | FFA: search for points + net-ffa3 | **+166.33 ± 5.82** | fixed time |
 | [v11](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v11) | Teams: 15 bug fixes + faster core | **+16.75 ± 7.65** | fixed time |
 | [v10](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v10) | Teams: depth start at 90% + PartialDepth | **+67.65 ± 6.40** | fixed time |
@@ -104,7 +110,7 @@ transposition table.
 | [v2](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v2) | late move reductions | +35.07 ± 6.51 | fixed nodes |
 | [v1](https://github.com/IchNukeDichWeg/Tetrarch/releases/tag/v1) | killer moves | +50.42 ± 6.41 | fixed nodes |
 
-Since v0 the search tree at classic depth 5 has gone from 228,628 nodes to 3,227, with the
+Since v0 the search tree at classic depth 5 has gone from 228,628 nodes to 3,324, with the
 hand evaluation. In Teams the mean depth at a 20,000-node budget went from 3.73 to 5.25 before v9. v9 also made the
 core +70% faster on x86 (2x EPYC 7443) and +18% on Apple (M5 Pro), node for node
 identical. v11 adds +12% in Teams and +7% in FFA on x86 (EPYC 7R32), and about +56% and
@@ -201,18 +207,12 @@ setups (`nets/bundle.txt`).
 **FFA** is searched paranoid: every node is scored for the seat that has to find a move,
 because FFA is not zero-sum between any two seats. FFA is won on points, and since v11
 the search plays for them. One net, net-ffa3, covers all five setups. It was trained on
-299,943 self-play games.
+299,943 self-play games, under the rules before v12.
 
-**On `main` since v11:**
+v12 corrected the rules in several places. v11 and older may play an illegal move in FFA
+after a player is mated.
 
-- The rules are corrected. In FFA a mated player leaves at once, so does one whose king is
-  taken, and a draw pays by the number of players left. In Teams taking a king wins. v11
-  may play an illegal move in such a position.
-- New: `Threads`, FFA MultiPV and a larger `Hash`.
-- Built and off until fixed time has decided: history ordering with a malus (Teams),
-  quiescence and a correction for whose turn it is (FFA).
-
-**Known limits.** The use of the clock is measured at a fixed time per move only. Under a
+**Known limits.** Two threads play weaker than one, and the cause is not known yet. The use of the clock is measured at a fixed time per move only. Under a
 real clock the engine spends more of the game's time early, and that is not measured yet;
 `match.py --tc BASE+INC` can do it. Not yet built: full bitboards.
 
