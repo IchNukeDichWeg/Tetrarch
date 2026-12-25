@@ -4,51 +4,50 @@
 <text x="16" y="51" font-size="12" fill="#666666">The gains of the confirm matches. The band is the 95% error. Hollow points: matches at fixed nodes, not fixed time.</text>
 <path d="M64 270.0H784" stroke="#e6e6e6"/>
 <text x="54" y="274.0" font-size="11" fill="#666666" text-anchor="end">0</text>
-<path d="M64 228.8H784" stroke="#e6e6e6"/>
-<text x="54" y="232.8" font-size="11" fill="#666666" text-anchor="end">200</text>
-<path d="M64 187.6H784" stroke="#e6e6e6"/>
-<text x="54" y="191.6" font-size="11" fill="#666666" text-anchor="end">400</text>
-<path d="M64 146.4H784" stroke="#e6e6e6"/>
-<text x="54" y="150.4" font-size="11" fill="#666666" text-anchor="end">600</text>
-<path d="M64 105.2H784" stroke="#e6e6e6"/>
-<text x="54" y="109.2" font-size="11" fill="#666666" text-anchor="end">800</text>
+<path d="M64 201.3H784" stroke="#e6e6e6"/>
+<text x="54" y="205.3" font-size="11" fill="#666666" text-anchor="end">500</text>
+<path d="M64 132.7H784" stroke="#e6e6e6"/>
+<text x="54" y="136.7" font-size="11" fill="#666666" text-anchor="end">1000</text>
 <path d="M64 64.0H784" stroke="#e6e6e6"/>
-<text x="54" y="68.0" font-size="11" fill="#666666" text-anchor="end">1000</text>
-<polygon points="64.0,258.3 136.0,250.5 208.0,241.2 280.0,233.4 352.0,211.1 424.0,195.0 496.0,180.0 568.0,172.9 640.0,110.5 712.0,96.4 784.0,92.7 784.0,102.2 712.0,105.4 640.0,119.1 568.0,180.6 496.0,187.3 424.0,201.7 352.0,217.2 280.0,238.8 208.0,245.9 136.0,254.3 64.0,260.9" fill="#257de0" opacity="0.15"/>
-<polyline points="64.0,259.6 136.0,252.4 208.0,243.6 280.0,236.1 352.0,214.1 424.0,198.3 496.0,183.6 568.0,176.7 640.0,114.8 712.0,100.9 784.0,97.4" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="64.0" cy="259.6" r="4" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="136.0" cy="252.4" r="4" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="208.0" cy="243.6" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="280.0" cy="236.1" r="4" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="352.0" cy="214.1" r="4" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
-<circle cx="424.0" cy="198.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="496.0" cy="183.6" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="568.0" cy="176.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="640.0" cy="114.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="712.0" cy="100.9" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="784.0" cy="97.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<polygon points="496.0,270.0 568.0,247.9 640.0,212.9 712.0,203.8 784.0,169.2 784.0,173.7 712.0,207.6 640.0,216.0 568.0,250.2 496.0,270.0" fill="#f47230" opacity="0.15"/>
-<polyline points="496.0,270.0 568.0,249.1 640.0,214.5 712.0,205.7 784.0,171.4" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="496.0" cy="270.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="568.0" cy="249.1" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="640.0" cy="214.5" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="712.0" cy="205.7" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="784.0" cy="171.4" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="796" cy="97.4" r="4" fill="#257de0"/>
-<text x="805" y="101.4" font-size="12" fill="#191919">Teams <tspan font-weight="600">838</tspan></text>
-<circle cx="796" cy="171.4" r="4" fill="#f47230"/>
-<text x="805" y="175.4" font-size="12" fill="#191919">FFA <tspan font-weight="600">478</tspan></text>
+<text x="54" y="68.0" font-size="11" fill="#666666" text-anchor="end">1500</text>
+<polygon points="64.0,262.2 129.5,257.0 194.9,250.8 260.4,245.6 325.8,230.7 391.3,220.0 456.7,210.0 522.2,205.3 587.6,163.7 653.1,154.2 718.5,151.8 784.0,126.0 784.0,132.7 718.5,158.1 653.1,160.3 587.6,169.4 522.2,210.4 456.7,214.8 391.3,224.4 325.8,234.8 260.4,249.2 194.9,253.9 129.5,259.5 64.0,264.0" fill="#257de0" opacity="0.15"/>
+<polyline points="64.0,263.1 129.5,258.3 194.9,252.4 260.4,247.4 325.8,232.7 391.3,222.2 456.7,212.4 522.2,207.8 587.6,166.5 653.1,157.3 718.5,155.0 784.0,129.3" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="64.0" cy="263.1" r="4" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="129.5" cy="258.3" r="4" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="194.9" cy="252.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="260.4" cy="247.4" r="4" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="325.8" cy="232.7" r="4" fill="#ffffff" stroke="#257de0" stroke-width="2"/>
+<circle cx="391.3" cy="222.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="456.7" cy="212.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="522.2" cy="207.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="587.6" cy="166.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="653.1" cy="157.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="718.5" cy="155.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="784.0" cy="129.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<polygon points="456.7,270.0 522.2,255.3 587.6,231.9 653.1,225.9 718.5,202.8 784.0,199.7 784.0,203.0 718.5,205.8 653.1,228.4 587.6,234.0 522.2,256.8 456.7,270.0" fill="#f47230" opacity="0.15"/>
+<polyline points="456.7,270.0 522.2,256.0 587.6,233.0 653.1,227.1 718.5,204.3 784.0,201.3" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="456.7" cy="270.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="522.2" cy="256.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="587.6" cy="233.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="653.1" cy="227.1" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="718.5" cy="204.3" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="784.0" cy="201.3" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="796" cy="129.3" r="4" fill="#257de0"/>
+<text x="805" y="133.3" font-size="12" fill="#191919">Teams <tspan font-weight="600">1024</tspan></text>
+<circle cx="796" cy="201.3" r="4" fill="#f47230"/>
+<text x="805" y="205.3" font-size="12" fill="#191919">FFA <tspan font-weight="600">500</tspan></text>
 <text x="64.0" y="288" font-size="11" fill="#666666" text-anchor="middle">v1</text>
-<text x="136.0" y="288" font-size="11" fill="#666666" text-anchor="middle">v2</text>
-<text x="208.0" y="288" font-size="11" fill="#666666" text-anchor="middle">v3</text>
-<text x="280.0" y="288" font-size="11" fill="#666666" text-anchor="middle">v4</text>
-<text x="352.0" y="288" font-size="11" fill="#666666" text-anchor="middle">v5</text>
-<text x="424.0" y="288" font-size="11" fill="#666666" text-anchor="middle">v6</text>
-<text x="496.0" y="288" font-size="11" fill="#666666" text-anchor="middle">v7</text>
-<text x="568.0" y="288" font-size="11" fill="#666666" text-anchor="middle">v8</text>
-<text x="640.0" y="288" font-size="11" fill="#666666" text-anchor="middle">v9</text>
-<text x="712.0" y="288" font-size="11" fill="#666666" text-anchor="middle">v10</text>
-<text x="784.0" y="288" font-size="11" fill="#666666" text-anchor="middle">v11</text>
+<text x="129.5" y="288" font-size="11" fill="#666666" text-anchor="middle">v2</text>
+<text x="194.9" y="288" font-size="11" fill="#666666" text-anchor="middle">v3</text>
+<text x="260.4" y="288" font-size="11" fill="#666666" text-anchor="middle">v4</text>
+<text x="325.8" y="288" font-size="11" fill="#666666" text-anchor="middle">v5</text>
+<text x="391.3" y="288" font-size="11" fill="#666666" text-anchor="middle">v6</text>
+<text x="456.7" y="288" font-size="11" fill="#666666" text-anchor="middle">v7</text>
+<text x="522.2" y="288" font-size="11" fill="#666666" text-anchor="middle">v8</text>
+<text x="587.6" y="288" font-size="11" fill="#666666" text-anchor="middle">v9</text>
+<text x="653.1" y="288" font-size="11" fill="#666666" text-anchor="middle">v10</text>
+<text x="718.5" y="288" font-size="11" fill="#666666" text-anchor="middle">v11</text>
+<text x="784.0" y="288" font-size="11" fill="#666666" text-anchor="middle">v12</text>
 <text x="16" y="332" font-size="15" font-weight="600" fill="#191919">Search depth</text>
 <text x="16" y="349" font-size="12" fill="#666666">Mean over 40 positions, 200 ms a move on an Apple M5 Pro.</text>
 <path d="M64 508.0H784" stroke="#e6e6e6"/>
@@ -59,78 +58,86 @@
 <text x="54" y="414.7" font-size="11" fill="#666666" text-anchor="end">10</text>
 <path d="M64 362.0H784" stroke="#e6e6e6"/>
 <text x="54" y="366.0" font-size="11" fill="#666666" text-anchor="end">15</text>
-<polyline points="64.0,457.2 136.0,441.5 208.0,438.2 280.0,432.3 352.0,434.2 424.0,442.3 496.0,434.5 568.0,431.8 640.0,409.7 712.0,403.7 784.0,399.5" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="64.0" cy="457.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="136.0" cy="441.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="208.0" cy="438.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="280.0" cy="432.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="352.0" cy="434.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="424.0" cy="442.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="496.0" cy="434.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="568.0" cy="431.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="640.0" cy="409.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="712.0" cy="403.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="784.0" cy="399.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<polyline points="568.0,460.8 640.0,427.7 712.0,427.7 784.0,427.7" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="568.0" cy="460.8" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="640.0" cy="427.7" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="712.0" cy="427.7" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="784.0" cy="427.7" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="796" cy="399.5" r="4" fill="#257de0"/>
-<text x="805" y="403.5" font-size="12" fill="#191919">Teams <tspan font-weight="600">11.2</tspan></text>
-<circle cx="796" cy="427.7" r="4" fill="#f47230"/>
-<text x="805" y="431.7" font-size="12" fill="#191919">FFA <tspan font-weight="600">8.2</tspan></text>
+<polyline points="64.0,455.4 129.5,439.6 194.9,436.5 260.4,429.5 325.8,431.8 391.3,439.6 456.7,431.6 522.2,428.4 587.6,405.8 653.1,401.4 718.5,394.3 784.0,393.3" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="64.0" cy="455.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="129.5" cy="439.6" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="194.9" cy="436.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="260.4" cy="429.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="325.8" cy="431.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="391.3" cy="439.6" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="456.7" cy="431.6" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="522.2" cy="428.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="587.6" cy="405.8" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="653.1" cy="401.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="718.5" cy="394.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="784.0" cy="393.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<polyline points="522.2,459.3 587.6,426.2 653.1,425.9 718.5,425.8 784.0,423.8" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="522.2" cy="459.3" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="587.6" cy="426.2" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="653.1" cy="425.9" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="718.5" cy="425.8" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="784.0" cy="423.8" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="796" cy="393.3" r="4" fill="#257de0"/>
+<text x="805" y="397.3" font-size="12" fill="#191919">Teams <tspan font-weight="600">11.8</tspan></text>
+<circle cx="796" cy="423.8" r="4" fill="#f47230"/>
+<text x="805" y="427.8" font-size="12" fill="#191919">FFA <tspan font-weight="600">8.7</tspan></text>
 <text x="64.0" y="526" font-size="11" fill="#666666" text-anchor="middle">v1</text>
-<text x="136.0" y="526" font-size="11" fill="#666666" text-anchor="middle">v2</text>
-<text x="208.0" y="526" font-size="11" fill="#666666" text-anchor="middle">v3</text>
-<text x="280.0" y="526" font-size="11" fill="#666666" text-anchor="middle">v4</text>
-<text x="352.0" y="526" font-size="11" fill="#666666" text-anchor="middle">v5</text>
-<text x="424.0" y="526" font-size="11" fill="#666666" text-anchor="middle">v6</text>
-<text x="496.0" y="526" font-size="11" fill="#666666" text-anchor="middle">v7</text>
-<text x="568.0" y="526" font-size="11" fill="#666666" text-anchor="middle">v8</text>
-<text x="640.0" y="526" font-size="11" fill="#666666" text-anchor="middle">v9</text>
-<text x="712.0" y="526" font-size="11" fill="#666666" text-anchor="middle">v10</text>
-<text x="784.0" y="526" font-size="11" fill="#666666" text-anchor="middle">v11</text>
+<text x="129.5" y="526" font-size="11" fill="#666666" text-anchor="middle">v2</text>
+<text x="194.9" y="526" font-size="11" fill="#666666" text-anchor="middle">v3</text>
+<text x="260.4" y="526" font-size="11" fill="#666666" text-anchor="middle">v4</text>
+<text x="325.8" y="526" font-size="11" fill="#666666" text-anchor="middle">v5</text>
+<text x="391.3" y="526" font-size="11" fill="#666666" text-anchor="middle">v6</text>
+<text x="456.7" y="526" font-size="11" fill="#666666" text-anchor="middle">v7</text>
+<text x="522.2" y="526" font-size="11" fill="#666666" text-anchor="middle">v8</text>
+<text x="587.6" y="526" font-size="11" fill="#666666" text-anchor="middle">v9</text>
+<text x="653.1" y="526" font-size="11" fill="#666666" text-anchor="middle">v10</text>
+<text x="718.5" y="526" font-size="11" fill="#666666" text-anchor="middle">v11</text>
+<text x="784.0" y="526" font-size="11" fill="#666666" text-anchor="middle">v12</text>
 <text x="16" y="570" font-size="15" font-weight="600" fill="#191919">Speed, million nodes per second</text>
 <text x="16" y="587" font-size="12" fill="#666666">Same searches. v6 brought the neural net, which costs more per node than the hand evaluation did.</text>
 <path d="M64 746.0H784" stroke="#e6e6e6"/>
 <text x="54" y="750.0" font-size="11" fill="#666666" text-anchor="end">0</text>
-<path d="M64 697.3H784" stroke="#e6e6e6"/>
-<text x="54" y="701.3" font-size="11" fill="#666666" text-anchor="end">2</text>
-<path d="M64 648.7H784" stroke="#e6e6e6"/>
-<text x="54" y="652.7" font-size="11" fill="#666666" text-anchor="end">4</text>
+<path d="M64 709.5H784" stroke="#e6e6e6"/>
+<text x="54" y="713.5" font-size="11" fill="#666666" text-anchor="end">2</text>
+<path d="M64 673.0H784" stroke="#e6e6e6"/>
+<text x="54" y="677.0" font-size="11" fill="#666666" text-anchor="end">4</text>
+<path d="M64 636.5H784" stroke="#e6e6e6"/>
+<text x="54" y="640.5" font-size="11" fill="#666666" text-anchor="end">6</text>
 <path d="M64 600.0H784" stroke="#e6e6e6"/>
-<text x="54" y="604.0" font-size="11" fill="#666666" text-anchor="end">6</text>
-<polyline points="64.0,709.6 136.0,711.6 208.0,694.7 280.0,702.5 352.0,706.4 424.0,721.6 496.0,690.5 568.0,689.4 640.0,671.3 712.0,667.1 784.0,633.1" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="64.0" cy="709.6" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="136.0" cy="711.6" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="208.0" cy="694.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="280.0" cy="702.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="352.0" cy="706.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="424.0" cy="721.6" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="496.0" cy="690.5" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="568.0" cy="689.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="640.0" cy="671.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="712.0" cy="667.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<circle cx="784.0" cy="633.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<polyline points="568.0,678.0 640.0,667.4 712.0,666.4 784.0,620.6" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="568.0" cy="678.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="640.0" cy="667.4" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="712.0" cy="666.4" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="784.0" cy="620.6" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<circle cx="796" cy="620.6" r="4" fill="#f47230"/>
-<text x="805" y="624.6" font-size="12" fill="#191919">FFA <tspan font-weight="600">5.2</tspan></text>
-<circle cx="796" cy="637.6" r="4" fill="#257de0"/>
-<text x="805" y="641.6" font-size="12" fill="#191919">Teams <tspan font-weight="600">4.6</tspan></text>
+<text x="54" y="604.0" font-size="11" fill="#666666" text-anchor="end">8</text>
+<polyline points="64.0,712.2 129.5,714.9 194.9,698.3 260.4,705.1 325.8,707.3 391.3,723.0 456.7,694.1 522.2,691.0 587.6,668.7 653.1,668.3 718.5,620.4 784.0,635.4" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="64.0" cy="712.2" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="129.5" cy="714.9" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="194.9" cy="698.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="260.4" cy="705.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="325.8" cy="707.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="391.3" cy="723.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="456.7" cy="694.1" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="522.2" cy="691.0" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="587.6" cy="668.7" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="653.1" cy="668.3" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="718.5" cy="620.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="784.0" cy="635.4" r="4" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<polyline points="522.2,671.6 587.6,659.4 653.1,659.0 718.5,607.8 784.0,623.2" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="522.2" cy="671.6" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="587.6" cy="659.4" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="653.1" cy="659.0" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="718.5" cy="607.8" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="784.0" cy="623.2" r="4" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="796" cy="623.2" r="4" fill="#f47230"/>
+<text x="805" y="627.2" font-size="12" fill="#191919">FFA <tspan font-weight="600">6.7</tspan></text>
+<circle cx="796" cy="640.2" r="4" fill="#257de0"/>
+<text x="805" y="644.2" font-size="12" fill="#191919">Teams <tspan font-weight="600">6.1</tspan></text>
 <text x="64.0" y="764" font-size="11" fill="#666666" text-anchor="middle">v1</text>
-<text x="136.0" y="764" font-size="11" fill="#666666" text-anchor="middle">v2</text>
-<text x="208.0" y="764" font-size="11" fill="#666666" text-anchor="middle">v3</text>
-<text x="280.0" y="764" font-size="11" fill="#666666" text-anchor="middle">v4</text>
-<text x="352.0" y="764" font-size="11" fill="#666666" text-anchor="middle">v5</text>
-<text x="424.0" y="764" font-size="11" fill="#666666" text-anchor="middle">v6</text>
-<text x="496.0" y="764" font-size="11" fill="#666666" text-anchor="middle">v7</text>
-<text x="568.0" y="764" font-size="11" fill="#666666" text-anchor="middle">v8</text>
-<text x="640.0" y="764" font-size="11" fill="#666666" text-anchor="middle">v9</text>
-<text x="712.0" y="764" font-size="11" fill="#666666" text-anchor="middle">v10</text>
-<text x="784.0" y="764" font-size="11" fill="#666666" text-anchor="middle">v11</text>
+<text x="129.5" y="764" font-size="11" fill="#666666" text-anchor="middle">v2</text>
+<text x="194.9" y="764" font-size="11" fill="#666666" text-anchor="middle">v3</text>
+<text x="260.4" y="764" font-size="11" fill="#666666" text-anchor="middle">v4</text>
+<text x="325.8" y="764" font-size="11" fill="#666666" text-anchor="middle">v5</text>
+<text x="391.3" y="764" font-size="11" fill="#666666" text-anchor="middle">v6</text>
+<text x="456.7" y="764" font-size="11" fill="#666666" text-anchor="middle">v7</text>
+<text x="522.2" y="764" font-size="11" fill="#666666" text-anchor="middle">v8</text>
+<text x="587.6" y="764" font-size="11" fill="#666666" text-anchor="middle">v9</text>
+<text x="653.1" y="764" font-size="11" fill="#666666" text-anchor="middle">v10</text>
+<text x="718.5" y="764" font-size="11" fill="#666666" text-anchor="middle">v11</text>
+<text x="784.0" y="764" font-size="11" fill="#666666" text-anchor="middle">v12</text>
 </svg>
