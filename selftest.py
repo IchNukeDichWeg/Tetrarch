@@ -1368,6 +1368,12 @@ def test_search(workers=1):
     check("history back on restores the pinned tree",
           core.search(start_board("classic"), 5).nodes == SEARCH_PINS["classic"][4])
 
+    # A new table starts without the history of the old one, as set_hash says.
+    core.search(start_board("classic"), 6)
+    core.set_hash(16)
+    check("a new hash size clears the history too",
+          core.search(start_board("classic"), 5).nodes == SEARCH_PINS["classic"][4])
+
     # PVS must return the SAME score as plain alpha-beta -- it is a node
     # reduction, not a different search. If it ever disagrees, the window
     # handling is wrong and the null-window re-search condition is the suspect.

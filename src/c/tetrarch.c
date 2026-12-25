@@ -3240,6 +3240,7 @@ int tt_alloc(int mb)
     if (!tt_table) { tt_entries = tt_mask = 0; return 0; }
     tt_entries = n;
     tt_mask = n - 1;
+    history_clear();
     return 1;
 }
 
